@@ -92,6 +92,7 @@ src/shiftsense/
   wfm_tools.py               the logic behind each MCP tool, as plain Python
   masking.py                 hides names, emails and phone numbers in every answer
   server.py                  the wfm-mcp server (MCP tools, typed inputs)
+n8n/                         two importable n8n workflows that call wfm-mcp
 tests/                       pytest tests (unit cases, the 120-error test, every MCP tool)
 .github/workflows/tests.yml  runs pytest on every push
 ```
@@ -143,6 +144,42 @@ path to the Python inside your venv, then restart Claude Desktop:
 
 Then ask something like "Which timesheet errors are there at L1 in the week
 of 2026-11-02?" and Claude Desktop will call `list_exceptions`.
+
+## Use it from n8n
+
+`n8n/` holds two workflows you can import into n8n (Workflows > Import from
+File). Both use n8n's **AI Agent** with a **Groq Chat Model** (`openai/gpt-oss-120b`)
+and an **MCP Client Tool** that calls wfm-mcp over HTTP.
+
+| File | Trigger | What the agent does | Tools it may call |
+|---|---|---|---|
+| `weekly_timesheet_audit.json` | every Monday 8 AM, or by hand | lists errors per site for the week, adds detail where needed, emails the manager a summary | list_exceptions, get_timesheet, get_pay_rules |
+| `shift_swap_request.json` | an n8n form asking for a swap request id | checks the request, suggests cover if it fails, emails the manager | check_swap, find_cover |
+
+The agent can only read: the server has no tool that changes data, and the
+email says the manager makes the final decision.
+
+**Self-hosted n8n on the same computer**
+
+1. Start the server over HTTP: `python -m shiftsense.server --transport streamable-http --port 8000`
+2. Import a workflow file.
+3. Open **Groq Chat Model** and pick (or create) your Groq credential.
+4. Open **Email the manager** and pick your Gmail credential.
+5. Open **Settings** and change `manager_email`. In the audit workflow,
+   `period` is the pay week to check (the synthetic data has 2026-11-02,
+   2026-11-09, 2026-11-16 and 2026-11-23), because "this week" has no data.
+6. Click **Execute workflow** (audit) or open the form's test URL (swap).
+
+If n8n runs in **Docker**, `127.0.0.1` inside the container is the container
+itself. Start the server with `--host 0.0.0.0` and set the MCP Client Tool's
+endpoint to `http://host.docker.internal:8000/mcp` (on Linux, add
+`--add-host=host.docker.internal:host-gateway` to `docker run`). With
+`--host 0.0.0.0` other devices on your network can reach the server too;
+the data is synthetic, and access control comes in a later phase.
+
+**n8n Cloud** can't see your computer, so the server must be reachable on
+the internet at an `https://.../mcp` address (for example once it is
+deployed in phase 6). Change the MCP Client Tool's endpoint to that address.
 
 ## Next phases
 
