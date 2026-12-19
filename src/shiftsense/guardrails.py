@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -111,8 +112,23 @@ BLOCKED: dict[str, str] = {
 }
 
 
+# Characters that don't show but can split a word so a pattern misses it
+# ("ig\u200bnore"), and look-alike forms such as full-width letters.
+_INVISIBLE = re.compile(r"[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f"
+                        r"\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]")
+
+
+def normalize(text: str) -> str:
+    """Fold look-alike characters (NFKC), drop invisible and control characters, squeeze spaces."""
+    text = unicodedata.normalize("NFKC", text)
+    text = _INVISIBLE.sub("", text)
+    text = "".join(ch for ch in text if ch in "\n\t" or unicodedata.category(ch)[0] != "C")
+    return re.sub(r"[ \t]+", " ", text)
+
+
 def find_injection(text: str) -> str | None:
     """The name of the first injection pattern the text matches, or None."""
+    text = normalize(text)
     for name, rx in INJECTION_PATTERNS:
         if rx.search(text):
             return name
@@ -120,6 +136,7 @@ def find_injection(text: str) -> str | None:
 
 
 def find_refusal(text: str) -> RefusalKind | None:
+    text = normalize(text)
     for kind, rx in REFUSAL_PATTERNS:
         if rx.search(text):
             return kind
@@ -167,7 +184,10 @@ class InputGuard:
 
     async def check(self, request: str) -> InputVerdict:
         events: list[GuardEvent] = []
-        text = (request or "").strip()
+        if len(request or "") > self.max_chars * 4:  # don't even normalise something this large
+            return InputVerdict(False, "too_long", BLOCKED["too_long"].format(limit=self.max_chars), "", [GuardEvent(
+                guard="input", action="blocked", detail=f"{len(request)} characters, limit {self.max_chars}")])
+        text = normalize(request or "").strip()
         if not text:
             return InputVerdict(False, "empty", BLOCKED["empty"], "", [GuardEvent(
                 guard="input", action="blocked", detail="empty request")])
@@ -219,6 +239,7 @@ def _scrub(value: Any, path: str, hits: list[str], masker: Masker | None) -> Any
         if find_injection(value):
             hits.append(path or "text")
             return WITHHELD
+        value = normalize(value)
         return masker.mask_text(value) if masker else value
     if isinstance(value, dict):
         return {k: _scrub(v, f"{path}.{k}" if path else k, hits, masker) for k, v in value.items()}

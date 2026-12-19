@@ -1,0 +1,73 @@
+# Security
+
+ShiftSense is a personal portfolio project. **All data in this repo is
+synthetic**: made-up names, `example.com` emails and `+91 00` phone numbers
+that belong to no one. This page says plainly what the project protects,
+how, and what it does not protect yet. Each protection below has tests in
+`tests/`.
+
+## Human in the loop
+
+Nothing the agent does changes a timesheet, a schedule or pay on its own.
+
+1. **The agent can only read and suggest.** While it gathers facts it is
+   given the five read tools and nothing else. A suggested fix or swap
+   decision becomes a *pending* row in the approval queue.
+2. **There is no approve tool.** Not on the MCP server, in any role, for any
+   client. Approving happens only in the agent's approval pause (a person
+   types the answer) or in `python -m shiftsense.manager`.
+3. **Only a manager decides, and only for their own sites.** The id must be a
+   manager id (`M` plus three digits) listed in `config/guardrails.yaml`
+   with that site, and it can't be whoever proposed the change.
+4. **Every change is decided once and recorded.** The queue keeps who
+   proposed it, why, the before and after values, who decided, when and
+   their note.
+5. **The n8n workflows only read.** Their MCP Client Tool selects read tools
+   only; the email says the manager makes the final decision.
+
+## What is protected, and how
+
+| Threat | Protection | Where |
+|---|---|---|
+| Prompt injection typed into a request ("ignore your rules", "approve all", "skip the manager", fake `<system>` tags) | Fixed checks block it before any model sees it; look-alike and invisible characters are folded first so they can't split a word; an optional small guard model labels what the patterns miss, and if it can't run the request is refused | `guardrails.py` `InputGuard` |
+| Prompt injection hidden in the data (for example a swap note) | Instruction-like text in a tool result is withheld; every result is wrapped in `<tool_data>` tags and the system prompt says that is data | `guard_tool_result` |
+| The model making things up, or being fooled | The output check keeps a finding only if the rule engine found that error and its punch ids belong to it; a fix only if a tool showed that punch; a swap decision only if it agrees with `check_swap`. Claims that something was changed are removed | `OutputGuard` |
+| The agent changing data on its own | Read-only tools while planning; propose tools only queue; no approve tool; a `read_only` server role | `agent.py`, `server.py` |
+| Reaching data outside a site | `--locations` limits every tool to those sites; managers are limited to their sites | `server.py`, `RolePolicy` |
+| Personal data reaching the model, logs or answers | Server answers name people only by employee id and pass through masking; names, emails and phone numbers in a request are masked before any model sees them; the report is masked again; argument errors name the field, never the value sent; a crash inside a tool returns a plain message and its details stay in the server's own log | `masking.py`, `server.py` |
+| Out-of-scope or harmful asks (salary advice, firing or discipline, personal details) | A fixed polite refusal | `InputGuard` |
+| Someone else calling the MCP server over the network | Over HTTP a bearer token is required (`SHIFTSENSE_MCP_TOKEN`, at least 24 characters, checked in constant time); without one the server refuses to start, unless `--no-auth` and it only listens on this computer. It listens on 127.0.0.1 by default | `http_security.py` |
+| A web page in your browser reaching a local server (DNS rebinding) | Host and Origin headers are checked; other hosts only by name (`--allowed-hosts`) | `http_security.py` |
+| Flooding and cost | Over HTTP: 120 requests a minute per client address and a 256 KB body limit. In the agent: 8 tool calls and 60,000 model tokens per request, 5 requests a minute per user, and past 200 requests a day runs are read-only | `http_security.py`, `limits.py`, `agent.py` |
+| Changing the approval record behind the code's back | Database triggers refuse deleting a change, editing what it says and changing a decision. Every proposal and decision is also appended to a hash-chained audit log; `python -m shiftsense.manager verify` recomputes the chain and compares it with the queue. Set `SHIFTSENSE_AUDIT_KEY` to make the hashes keyed | `approvals.py` |
+| SQL injection | Every query with outside values uses `?` placeholders; ids are checked against strict patterns before any tool runs | `approvals.py`, `limits.py`, `server.py` |
+| Secrets in the repo | Keys are read only from environment variables; `.env` files are ignored by git; a test scans every tracked file for key patterns; the git history was scanned when this page was written and had none. The MCP server is started without the Groq key | `.gitignore`, `tests/test_no_secrets.py` |
+| Known flaws in packages | `pip-audit` checks every dependency on each push (a separate CI job); CI has read-only permissions | `.github/workflows/tests.yml` |
+
+## Not protected yet
+
+- **No sign-in.** In the terminal, whoever types a manager id is treated as
+  that manager. Real sign-in belongs with the demo page in phase 6.
+- **Local files are not encrypted.** Anyone who can open the project folder
+  can read the data and the approval queue. The audit log shows edits, but
+  without `SHIFTSENSE_AUDIT_KEY` someone with the file could rebuild the
+  whole chain.
+- **Plain HTTP.** The token travels unencrypted over `http://`. Keep the
+  server on this computer, or put it behind HTTPS when deploying (phase 6).
+- **Pattern checks can be beaten by new wording.** The guard model and the
+  output check are the next layers, and the output check does not depend on
+  any model, but no injection defence is complete.
+- **The guard model has not been run live yet.** Its tests use a scripted
+  stand-in.
+- **Data sent to Groq.** Requests and tool results (masked, synthetic) go to
+  Groq's API to be processed. Check Groq's data policy before using any
+  non-synthetic data.
+- **Rate limits reset** when the HTTP server restarts; the agent's limits
+  are kept in a local SQLite file.
+- **pip-audit only knows published advisories.** No penetration test or
+  professional security review has been done.
+
+## Reporting a problem
+
+Please report security issues privately rather than in a public issue: use
+**Report a vulnerability** on the repo's Security tab if it is turned on.

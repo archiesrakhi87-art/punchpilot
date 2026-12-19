@@ -7,3 +7,11 @@ build/
 dist/
 data/*.db
 reports/
+
+# Secrets never go in the repo (API keys, the MCP token, the audit key)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/

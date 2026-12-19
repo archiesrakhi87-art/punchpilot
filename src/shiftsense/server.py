@@ -35,12 +35,16 @@ Guardrails on the server (phase 4):
              rule they broke, never the value that was sent (it could be a name).
 
 Run:  python -m shiftsense.server                          (stdio, for Claude Desktop and the Inspector)
-      python -m shiftsense.server --transport streamable-http --port 8000
+      SHIFTSENSE_MCP_TOKEN=<secret> python -m shiftsense.server --transport streamable-http --port 8000
+      (over HTTP a bearer token is required; see http_security.py)
       python -m shiftsense.server --role read_only --locations L1
 """
 from __future__ import annotations
 
 import argparse
+import logging
+import os
+import sys
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -51,6 +55,7 @@ from pydantic import Field, ValidationError
 
 from . import data as d
 from .approvals import ApprovalStore
+from .http_security import TOKEN_ENV_VAR, build_http_app
 from .rules import DEFAULT_RULES_PATH
 from .wfm_tools import (
     MAX_REASON_CHARS,
@@ -115,14 +120,23 @@ def _instructions(wfm: WfmData, role: str = "agent", sites_in_scope: frozenset[s
     )
 
 
+logger = logging.getLogger("wfm-mcp")
+
+
 class GuardedMCPServer(MCPServer):
-    """MCPServer whose argument errors name the fields that failed, never the values sent."""
+    """MCPServer whose errors never leak data or internals to the caller.
+
+    Argument errors name the fields that failed, never the values sent. An
+    unexpected crash gets a plain message; the details go to the server's own
+    log (stderr), not to the client.
+    """
 
     async def call_tool(self, name, arguments, context=None):
         try:
             return await super().call_tool(name, arguments, context)
-        except UnexpectedToolError:
-            raise
+        except UnexpectedToolError as e:
+            logger.error("Tool %r crashed: %s", name, type(e.__cause__ or e).__name__, exc_info=e.__cause__ or e)
+            raise ToolError(f"{name} failed unexpectedly on the server. Nothing was changed.") from None
         except ToolError as e:
             if isinstance(e.__cause__, ValidationError):
                 problems = "; ".join(sorted({f"{'.'.join(str(x) for x in err['loc']) or 'arguments'}: {err['msg']}"
@@ -248,6 +262,11 @@ def main() -> None:
     ap.add_argument("--role", choices=ROLES, default="agent",
                     help="agent: read and propose tools; read_only: read tools only")
     ap.add_argument("--locations", default=None, help="limit to these sites, for example L1,L2 (default: all)")
+    ap.add_argument("--allowed-hosts", default=None,
+                    help="HTTP only: extra Host names to accept, for example host.docker.internal")
+    ap.add_argument("--no-auth", action="store_true",
+                    help=f"HTTP only: run without ${TOKEN_ENV_VAR}; allowed only on 127.0.0.1 or localhost")
+    ap.add_argument("--requests-per-minute", type=int, default=120, help="HTTP only: per client address")
     args = ap.parse_args()
 
     store = ApprovalStore(args.approvals) if args.approvals else None
@@ -256,8 +275,24 @@ def main() -> None:
                           role=args.role, locations=locations)
     if args.transport == "stdio":
         server.run("stdio")
-    else:
-        server.run("streamable-http", host=args.host, port=args.port)
+        return
+
+    token = os.environ.get(TOKEN_ENV_VAR) or None
+    if token is None and not args.no_auth:
+        raise SystemExit(f"Set {TOKEN_ENV_VAR} to a long random secret before serving over HTTP, for example:\n"
+                         "  python -c \"import secrets; print(secrets.token_urlsafe(32))\"\n"
+                         "Clients then send the header  Authorization: Bearer <that secret>.\n"
+                         "(--no-auth is accepted only when the server listens on 127.0.0.1 or localhost.)")
+    hosts = [h.strip() for h in args.allowed_hosts.split(",") if h.strip()] if args.allowed_hosts else None
+    try:
+        app = build_http_app(server, host=args.host, token=token, allowed_hosts=hosts,
+                             per_minute=args.requests_per_minute)
+    except ValueError as e:
+        raise SystemExit(str(e))
+    if token is None:
+        print("wfm-mcp: no token (--no-auth); listening on this computer only.", file=sys.stderr)
+    import uvicorn
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning", server_header=False)
 
 
 if __name__ == "__main__":

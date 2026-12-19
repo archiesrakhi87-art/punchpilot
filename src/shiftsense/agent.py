@@ -413,7 +413,8 @@ def build_agent(model: BaseChatModel, toolbox: McpToolbox, store: ApprovalStore,
 def format_answer(state: AgentState, store: ApprovalStore) -> str:
     """A plain-text summary for the terminal."""
     if state.get("error"):
-        return f"The agent could not finish: {state['error']}"
+        # The schema error can quote the model's text, so keep it short and say no more than needed.
+        return f"The agent could not finish: {str(state['error'])[:200]}"
     r = state.get("report") or {}
     lines = [r.get("summary", "").strip(), ""]
     findings = r.get("findings", [])

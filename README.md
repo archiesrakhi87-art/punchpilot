@@ -154,6 +154,7 @@ python -m shiftsense.manager show C0001            # before, after, reason, chec
 python -m shiftsense.manager approve C0001 --manager M001 --note "checked"
 python -m shiftsense.manager reject C0002 --manager M001 --note "wrong day"
 python -m shiftsense.manager list --status all     # the full audit log
+python -m shiftsense.manager verify                # check the audit log has not been tampered with
 ```
 
 The tests run the whole graph over the real wfm-mcp server with a scripted
@@ -217,6 +218,13 @@ out-of-scope asks, planted notes, made-up and mixed-up findings, swap
 decisions against the rules, other sites, managers from other sites, a token
 budget, the rate limit and the daily cap.
 
+**Security.** A security pass hardened the rest: a token-locked HTTP
+transport with host checks and rate limits, value-free error replies, a
+tamper-evident audit log for approvals (`python -m shiftsense.manager verify`),
+a secret scan test and a dependency audit in CI.
+[SECURITY.md](SECURITY.md) lists every protection, the human-in-the-loop
+steps, and what is not protected yet.
+
 **Limits to know.** The fixed checks are patterns, so a new phrasing can get
 past them; the guard model and the output check are the next layers, and
 the output check does not depend on the model at all. The build plan named
@@ -257,6 +265,9 @@ src/shiftsense/
   guardrails.py              input guard, tool-result guard, output check, roles
   limits.py                  per-user rate limit and the daily cap
   guard_demo.py              the planted-note injection demo, no API key needed
+  http_security.py           token, host checks and rate limit for wfm-mcp over HTTP
+SECURITY.md                  what is protected, how, and what is not yet
+.env.example                 the secrets the project reads (copy to .env, which git ignores)
 n8n/                         two importable n8n workflows that call wfm-mcp
 tests/                       pytest tests (unit cases, the 120-error test, every MCP tool, the agent graph, the guardrails)
 .github/workflows/tests.yml  runs pytest on every push
@@ -284,8 +295,21 @@ and `python -m shiftsense.audit --show-findings`.
 
 ```powershell
 python -m shiftsense.server            # stdio (or just: wfm-mcp)
+```
+
+Over HTTP the server needs a token, so nobody else can call its tools. Make
+a long random one, set it, and start the server:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+$env:SHIFTSENSE_MCP_TOKEN = "the value it printed"     # macOS / Linux: export SHIFTSENSE_MCP_TOKEN="..."
 python -m shiftsense.server --transport streamable-http --port 8000   # http://127.0.0.1:8000/mcp
 ```
+
+Clients send the header `Authorization: Bearer <token>`. For a quick test on
+your own computer only, `--no-auth` skips the token; it is refused on any
+other address. See [SECURITY.md](SECURITY.md) for everything the server
+checks.
 
 **MCP Inspector** (needs Node.js), from the project folder with the venv active:
 
@@ -327,8 +351,9 @@ email says the manager makes the final decision.
 
 **Self-hosted n8n on the same computer**
 
-1. Start the server over HTTP: `python -m shiftsense.server --transport streamable-http --port 8000`
-2. Import a workflow file.
+1. Start the server over HTTP with a token, as in "Run the MCP server" above.
+2. Import a workflow file. Open its **MCP Client Tool** node, set
+   authentication to bearer auth and save the same token as the credential.
 3. Open **Groq Chat Model** and pick (or create) your Groq credential.
 4. Open **Email the manager** and pick your Gmail credential.
 5. Open **Settings** and change `manager_email`. In the audit workflow,
@@ -337,11 +362,13 @@ email says the manager makes the final decision.
 6. Click **Execute workflow** (audit) or open the form's test URL (swap).
 
 If n8n runs in **Docker**, `127.0.0.1` inside the container is the container
-itself. Start the server with `--host 0.0.0.0` and set the MCP Client Tool's
-endpoint to `http://host.docker.internal:8000/mcp` (on Linux, add
+itself. Start the server with `--host 0.0.0.0 --allowed-hosts host.docker.internal`
+(a token is required then) and set the MCP Client Tool's endpoint to
+`http://host.docker.internal:8000/mcp` (on Linux, add
 `--add-host=host.docker.internal:host-gateway` to `docker run`). With
-`--host 0.0.0.0` other devices on your network can reach the server too;
-the data is synthetic, and access control comes in a later phase.
+`--host 0.0.0.0` other devices on your network can reach the port, so the
+token is what keeps them out; the token travels as plain text over
+`http://`, so use this on a network you trust.
 
 **n8n Cloud** can't see your computer, so the server must be reachable on
 the internet at an `https://.../mcp` address (for example once it is

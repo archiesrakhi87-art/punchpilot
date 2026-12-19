@@ -8,6 +8,7 @@ and decides, outside the agent and outside the MCP server:
     python -m shiftsense.manager show C0001                before, after, reason and checks
     python -m shiftsense.manager approve C0001 --manager M001 --note "checked with the supervisor"
     python -m shiftsense.manager reject  C0001 --manager M001 --note "employee left early that day"
+    python -m shiftsense.manager verify                    check the audit log has not been tampered with
 
 Use --db to point at another queue file. Phase 6 replaces this with the
 Manager tab of the demo page.
@@ -39,6 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     ls.add_argument("--status", choices=["pending", "approved", "rejected", "all"], default="pending")
     sh = sub.add_parser("show", help="show one change in full")
     sh.add_argument("change_id")
+    sub.add_parser("verify", help="check the audit log's hash chain against the queue")
     for name in ("approve", "reject"):
         p = sub.add_parser(name, help=f"{name} one pending change")
         p.add_argument("change_id")
@@ -55,6 +57,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{len(rows)} change(s)")
         elif args.cmd == "show":
             print(json.dumps(store.get(args.change_id).model_dump(), indent=2))
+        elif args.cmd == "verify":
+            problems = store.verify_audit()
+            for p in problems:
+                print(f"PROBLEM: {p}")
+            print(f"Audit log: {len(store.audit_log())} entries, "
+                  f"{'no problems found' if not problems else str(len(problems)) + ' problem(s)'}")
+            return 1 if problems else 0
         else:
             policy = RolePolicy.from_config(load_guardrail_config())
             sites = {e.employee_id: e.home_location_id for e in d.load_employees(args.data).values()}
