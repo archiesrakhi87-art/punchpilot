@@ -1,0 +1,9 @@
+# Settings for the ShiftSense agent (src/shiftsense/agent.py).
+# Change the model here, or pass --model on the command line, to compare
+# models later in the evaluation (phase 5). Check Groq's current model list
+# and free limits before you run, since both change.
+
+model: openai/gpt-oss-120b   # Groq model used to plan and to draft the report
+temperature: 0
+max_tool_calls: 8            # read tool calls allowed per request
+recursion_limit: 50          # LangGraph step limit, a backstop against loops

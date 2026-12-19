@@ -1,11 +1,12 @@
 # ShiftSense (working name)
 
 An AI agent project for timesheet audits and shift swaps, built in phases.
-This repo now holds **phase 1 (the data and the rule engine)** and
-**phase 2 (wfm-mcp, an MCP server over that data)**. There is still no AI
-model in the code on purpose: overtime, meal breaks and rest gaps are exact
-maths, so plain Python does them, and later phases let a model explain and
-propose.
+This repo now holds **phase 1 (the data and the rule engine)**,
+**phase 2 (wfm-mcp, an MCP server over that data)** and **phase 3 (a
+LangGraph agent that suggests fixes, which change nothing until a manager
+approves)**. Overtime, meal breaks and rest gaps are exact maths, so plain
+Python does them; the model reads the results, explains them and suggests
+fixes.
 
 > **All data in this repo is synthetic.** It is made up by
 > `shiftsense.generate` with the Faker library. No real employer, employee
@@ -39,7 +40,7 @@ Current result (seed 42): **120 of 120 planted errors found, 0 false flags,
 ## What phase 2 adds: the wfm-mcp server
 
 `wfm-mcp` puts the data and rule engine behind five tools that any MCP
-client can call: the MCP Inspector, Claude Desktop, or the agent in phase 3.
+client can call: the MCP Inspector, Claude Desktop, n8n, or the phase 3 agent.
 It is built with `MCPServer` from the official MCP Python SDK (the SDK's
 current name for FastMCP).
 
@@ -53,8 +54,9 @@ current name for FastMCP).
 
 How the server keeps the agent safe in this phase:
 
-- **Read only.** Every tool is marked read-only and nothing changes data.
-  The propose tools and the manager approval queue come in phase 3.
+- **Read only.** These five tools are marked read-only and change nothing.
+  Phase 3 adds two propose tools that can only queue a change for a manager
+  (see below).
 - **Typed inputs.** Ids and periods are checked against patterns
   (`E010`, `L1`, `2026-11-02`, `R001`, `S0001`) before a tool runs, and
   unknown ids get an error that lists the valid values.
@@ -69,6 +71,99 @@ How the server keeps the agent safe in this phase:
 A pay period is one week, given by the Monday it starts. The data has four:
 2026-11-02, 2026-11-09, 2026-11-16 and 2026-11-23.
 
+## What phase 3 adds: the agent and the manager's approval
+
+```
+request -> plan <-> tools -> draft -> propose -> approval pause -> finish
+           read tools only,  report as    pending rows    a manager
+           at most 8 calls   typed JSON   in the queue    decides
+```
+
+`src/shiftsense/agent.py` is a LangGraph graph with named steps:
+
+| Step | What happens |
+|---|---|
+| plan | The model reads the request and picks read tools to call. It is only given the five read tools. |
+| tools | The calls go to wfm-mcp over MCP. Any other tool name is refused, and a request gets at most 8 calls (`config/agent.yaml`). |
+| draft | The model writes its report as structured JSON (`AgentReport`): a summary, one finding per error with the punch ids behind it, and any fixes it suggests. A report that does not fit the schema gets one retry, then the run stops with a plain error. |
+| propose | Graph code, not the model, sends each suggested fix to the server's propose tools. Each one becomes a **pending** row in the approval queue. |
+| approval | If anything is pending, the graph pauses (a LangGraph `interrupt`). A manager answers approve or reject per change, with their manager id. Changes they leave out stay pending. |
+| finish | A plain summary: findings, and what the manager decided for each change. |
+
+**The two propose tools** (on wfm-mcp, so any MCP client sees them):
+
+| Tool | What it can suggest |
+|---|---|
+| `propose_correction(punch_id, error_type, action, reason, time?, punch_type?, hours?)` | `add_punch` (a missing punch), `edit_punch_time`, `remove_punch`, `remove_site_punches` (for an overlap), `pay_overtime` (unpaid overtime) |
+| `propose_swap_decision(request_id, decision, reason)` | approve or decline a swap request |
+
+Before a suggestion is queued, the server runs the rule engine on the day
+(or the pay week) as it is and as it would be after the fix, and stores both.
+So the manager sees, for example, that adding an OUT punch at 14:30 makes the
+day complete again, or that a swap decision disagrees with the rule engine.
+Fixes are only allowed for `missed_punch`, `overlapping_punches` and
+`unpaid_overtime`. Meal breaks, short rest and weekly limits are things that
+happened, not data mistakes, so the agent reports them and suggests no fix.
+
+**How approval works**
+
+- A proposal adds one pending row to the approval queue (`approvals.py`, a
+  SQLite file, by default `data/approvals.db`). No punch, schedule or pay
+  record changes.
+- wfm-mcp has **no approve tool**. Only a manager decides, in one of two
+  places: the agent's approval pause in the terminal, or the manager command
+  line (`python -m shiftsense.manager`). The model has no way to reach either.
+- Each change is decided once. The row keeps who proposed it, why, the
+  before and after values, who decided, when, and their note: the audit log a
+  payroll team would ask for.
+- Sending the same proposal twice returns the row that already waits.
+- Approving records the change as applied in the queue. The generated CSVs
+  are not rewritten, so the answer keys stay valid; reading approved changes
+  back into timesheets comes with the move to Postgres in phase 6.
+
+**About the MCP adapter.** The build plan named `langchain-mcp-adapters` to
+load MCP tools into LangGraph. Its current release needs the MCP SDK below
+version 2, and wfm-mcp uses version 2, so `mcp_tools.py` does the same job
+with the SDK's own client: it lists the server's tools and wraps each one as
+a LangChain tool with the tool's own MCP input schema.
+
+### Run the agent
+
+The agent runs on Groq. Get a free API key at console.groq.com and set it:
+
+```powershell
+$env:GROQ_API_KEY = "your key"          # macOS / Linux: export GROQ_API_KEY="your key"
+python -m shiftsense.agent "Audit site L1 for the week of 2026-11-02"
+```
+
+The agent starts wfm-mcp itself over stdio, prints its findings, then shows
+each suggested change with its before and after values and asks you to
+approve, reject or skip it. Options:
+
+- `--model` another Groq model (default in `config/agent.yaml`: `openai/gpt-oss-120b`).
+  Check Groq's current model list and free limits, since both change.
+- `--no-review` leaves the changes pending for the manager command line.
+- `--manager-id M001` records who approved.
+
+Review the queue as a manager:
+
+```powershell
+python -m shiftsense.manager list                  # pending changes
+python -m shiftsense.manager show C0001            # before, after, reason, checks
+python -m shiftsense.manager approve C0001 --manager M001 --note "checked"
+python -m shiftsense.manager reject C0002 --manager M001 --note "wrong day"
+python -m shiftsense.manager list --status all     # the full audit log
+```
+
+The tests run the whole graph over the real wfm-mcp server with a scripted
+stand-in for the model, so they need no API key and no network.
+`tests/test_agent_groq.py` runs one live audit on Groq and is skipped unless
+`GROQ_API_KEY` is set.
+
+Guardrails beyond this (an input guard for prompt injection, a check that
+every claim cites a tool result, roles, rate and cost limits, Presidio
+masking) are phase 4.
+
 ## Rules (`config/pay_rules.yaml`)
 
 - Overtime after 8 hours in a day, or after 48 regular hours in a week
@@ -80,6 +175,7 @@ A pay period is one week, given by the Monday it starts. The data has four:
 
 ```
 config/pay_rules.yaml        the rules, in one readable file
+config/agent.yaml            the agent's model name, tool call limit and step limit
 data/                        generated CSVs (committed so reviewers can open them)
 src/shiftsense/
   generate.py                makes the data, plants errors, writes answer keys
@@ -92,8 +188,12 @@ src/shiftsense/
   wfm_tools.py               the logic behind each MCP tool, as plain Python
   masking.py                 hides names, emails and phone numbers in every answer
   server.py                  the wfm-mcp server (MCP tools, typed inputs)
+  approvals.py               the manager's approval queue and audit log (SQLite)
+  mcp_tools.py               hands the wfm-mcp tools to LangChain
+  agent.py                   the LangGraph agent and its approval pause
+  manager.py                 the manager's command line for the queue
 n8n/                         two importable n8n workflows that call wfm-mcp
-tests/                       pytest tests (unit cases, the 120-error test, every MCP tool)
+tests/                       pytest tests (unit cases, the 120-error test, every MCP tool, the agent graph)
 .github/workflows/tests.yml  runs pytest on every push
 ```
 
@@ -156,7 +256,8 @@ and an **MCP Client Tool** that calls wfm-mcp over HTTP.
 | `weekly_timesheet_audit.json` | every Monday 8 AM, or by hand | lists errors per site for the week, adds detail where needed, emails the manager a summary | list_exceptions, get_timesheet, get_pay_rules |
 | `shift_swap_request.json` | an n8n form asking for a swap request id | checks the request, suggests cover if it fails, emails the manager | check_swap, find_cover |
 
-The agent can only read: the server has no tool that changes data, and the
+These agents can only read: each workflow's MCP Client Tool selects only
+read tools, so the phase 3 propose tools are not offered to them, and the
 email says the manager makes the final decision.
 
 **Self-hosted n8n on the same computer**
@@ -184,7 +285,7 @@ deployed in phase 6). Change the MCP Client Tool's endpoint to that address.
 ## Next phases
 
 2. ~~MCP server with read tools and masked output~~ (done)
-3. LangGraph agent, propose tools and an approval step
+3. ~~LangGraph agent, propose tools and an approval step~~ (done)
 4. Guardrails
 5. Evaluation and tracing
 6. Demo and deploy

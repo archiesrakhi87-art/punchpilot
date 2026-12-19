@@ -11,13 +11,18 @@ Every function:
   - returns a Pydantic model that names people only by employee id,
   - is passed through the Masker before it is returned, as a safety net.
 
-All data is synthetic. In this phase every tool is read-only.
+The read tools change nothing. The two propose tools (phase 3) only add a
+*pending* row to the manager's approval queue (approvals.py); they never
+change a punch, a schedule or pay. Before a proposal is queued, the rule
+engine works out the before and after values, so the manager sees whether
+the fix really clears the error. All data is synthetic.
 """
 from __future__ import annotations
 
 import csv
+import re
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -25,7 +30,8 @@ import yaml
 from pydantic import BaseModel
 
 from . import data as d
-from .checks import ERROR_TYPES, Finding, overtime_minutes, run_all_checks
+from .approvals import ApprovalStore, ChangeRecord
+from .checks import ERROR_TYPES, Finding, check_overlapping_punches, overtime_minutes, run_all_checks
 from .masking import Masker
 from .rules import DEFAULT_RULES_PATH, load_rules
 from .swaps import SWAP_CHECKS, check_swap as run_swap_check
@@ -34,6 +40,16 @@ from .timesheet import build_workdays, week_start
 MAX_EXCEPTION_ROWS = 200
 MAX_COVER_NAMES = 5
 WEEKLY_ERROR_TYPES = ("unpaid_overtime", "over_weekly_limit")
+
+# What a punch correction may do, and which errors it is for. Meal breaks,
+# short rest and weekly limits are things that happened, not data mistakes,
+# so the agent reports them and leaves them to the manager; it proposes no fix.
+CORRECTION_ACTIONS = ("add_punch", "edit_punch_time", "remove_punch", "remove_site_punches", "pay_overtime")
+FIXABLE_ERROR_TYPES = ("missed_punch", "overlapping_punches", "unpaid_overtime")
+PUNCH_TYPES = ("IN", "MEAL_START", "MEAL_END", "OUT")
+MIN_REASON_CHARS = 10
+MAX_REASON_CHARS = 500
+TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
 class ToolInputError(ValueError):
@@ -167,6 +183,26 @@ class CoverList(BaseModel):
     candidates: list[CoverCandidate]
 
 
+class ProposalResult(BaseModel):
+    """What a propose tool returns: the pending change, as the manager will see it."""
+    change_id: str
+    status: str
+    kind: str
+    target_id: str
+    employee_id: str
+    error_type: str | None
+    change: dict
+    before: dict
+    after: dict
+    checks: dict
+    reason: str
+    already_pending: bool
+    message: str
+
+
+PENDING_MESSAGE = "Queued for a manager's approval. Nothing has changed yet."
+
+
 # ---------------------------------------------------------------- data holder
 
 def _hours(minutes: float) -> float:
@@ -186,8 +222,10 @@ class WfmData:
     """Loads the phase 1 CSVs and rules once and answers the tool calls."""
 
     def __init__(self, data_dir: str | Path = d.DEFAULT_DATA_DIR,
-                 rules_path: str | Path = DEFAULT_RULES_PATH):
+                 rules_path: str | Path = DEFAULT_RULES_PATH,
+                 approvals: ApprovalStore | None = None):
         data_dir = Path(data_dir)
+        self._approvals = approvals  # opened on the first proposal if not given
         self.rules_path = Path(rules_path)
         self.rules = load_rules(self.rules_path)
         self.employees = d.load_employees(data_dir)
@@ -204,6 +242,10 @@ class WfmData:
         self.findings: list[Finding] = run_all_checks(self.punches, self.employees, self.pay, self.rules)
         self.periods: list[date] = sorted({week_start(s.date) for s in self.schedules.values()})
 
+        self.punch_by_id: dict[str, d.Punch] = {p.punch_id: p for p in self.punches}
+        self.swap_status = {}
+        with open(data_dir / "swap_requests.csv", newline="", encoding="utf-8") as f:
+            self.swap_status = {r["request_id"]: r.get("status", "pending") for r in csv.DictReader(f)}
         self.punches_by_day: dict[tuple[str, date], list[d.Punch]] = defaultdict(list)
         for p in self.punches:
             self.punches_by_day[(p.employee_id, p.shift_date)].append(p)
@@ -391,6 +433,170 @@ class WfmData:
             ) for emp, week_min in chosen],
         )
         return self._masked(result)
+
+    # ---------- propose tools (phase 3): they only queue a pending change ----------
+
+    @property
+    def approvals(self) -> ApprovalStore:
+        if self._approvals is None:
+            self._approvals = ApprovalStore()
+        return self._approvals
+
+    def _reason(self, reason: str) -> str:
+        reason = (reason or "").strip()
+        if not MIN_REASON_CHARS <= len(reason) <= MAX_REASON_CHARS:
+            raise ToolInputError(f"reason must be {MIN_REASON_CHARS} to {MAX_REASON_CHARS} characters "
+                                 "and say which rule the change fixes")
+        return reason
+
+    def _punch(self, punch_id: str) -> d.Punch:
+        if punch_id not in self.punch_by_id:
+            raise ToolInputError(f"unknown punch {punch_id!r}. Use a punch id from get_timesheet "
+                                 "or list_exceptions (evidence_punch_ids)")
+        return self.punch_by_id[punch_id]
+
+    @staticmethod
+    def _time(value: str | None, field: str) -> str:
+        if value is None or not TIME_RE.match(value):
+            raise ToolInputError(f"{field} must be a 24-hour time like 14:30")
+        return value
+
+    @staticmethod
+    def _punch_rows(punches: list[d.Punch]) -> list[dict]:
+        return [{"punch_id": p.punch_id, "location_id": p.location_id, "punch_type": p.punch_type,
+                 "time": p.timestamp.isoformat(timespec="minutes")} for p in punches]
+
+    def _day_state(self, punches: list[d.Punch]) -> dict:
+        """What the rule engine says about one person-day's punches."""
+        days = build_workdays(punches) if punches else {}
+        wd = next(iter(days.values()), None)
+        complete = bool(wd and wd.complete)
+        return {
+            "punches": self._punch_rows(sorted(punches, key=lambda p: p.timestamp)),
+            "complete": complete,
+            "problems": list(wd.problems) if wd else ["no punches left"],
+            "overlaps": len(check_overlapping_punches(days)),
+            "worked_hours": _hours(wd.worked_minutes()) if complete else None,
+        }
+
+    def _queue(self, *, kind: str, target_id: str, employee_id: str, error_type: str | None,
+               change: dict, before: dict, after: dict, checks: dict, reason: str,
+               run_id: str | None) -> ProposalResult:
+        existing = self.approvals.find_pending(kind, target_id, change)
+        rec: ChangeRecord = existing or self.approvals.add(
+            kind=kind, target_id=target_id, employee_id=employee_id, error_type=error_type, payload=change,
+            before=before, after=after, checks=checks, reason=reason, proposed_by="agent", run_id=run_id)
+        result = ProposalResult(
+            change_id=rec.change_id, status=rec.status, kind=rec.kind, target_id=rec.target_id,
+            employee_id=rec.employee_id, error_type=rec.error_type, change=rec.payload, before=rec.before,
+            after=rec.after, checks=rec.checks, reason=rec.reason, already_pending=existing is not None,
+            message=PENDING_MESSAGE,
+        )
+        return self._masked(result)
+
+    def propose_correction(self, punch_id: str, error_type: str, action: str, reason: str,
+                           time: str | None = None, punch_type: str | None = None,
+                           hours: float | None = None, run_id: str | None = None) -> ProposalResult:
+        """Queue a timesheet fix for a manager. punch_id is the punch to change, or for
+        add_punch and pay_overtime a punch on that day or in that week (it says whose timesheet)."""
+        anchor = self._punch(punch_id)
+        if error_type not in FIXABLE_ERROR_TYPES:
+            raise ToolInputError(f"error_type {error_type!r} has no data fix: report it to the manager instead. "
+                                 f"Fixable types: {', '.join(FIXABLE_ERROR_TYPES)}")
+        if action not in CORRECTION_ACTIONS:
+            raise ToolInputError(f"unknown action {action!r}. Valid actions: {', '.join(CORRECTION_ACTIONS)}")
+        reason = self._reason(reason)
+        emp_id, day = anchor.employee_id, anchor.shift_date
+
+        if action == "pay_overtime":
+            if error_type != "unpaid_overtime":
+                raise ToolInputError("pay_overtime is only for unpaid_overtime")
+            if hours is None or hours <= 0:
+                raise ToolInputError("hours must be a positive number of overtime hours to pay")
+            wk = week_start(day)
+            pay = self.pay.get((emp_id, wk))
+            if pay is None:
+                raise ToolInputError(f"no pay record for {emp_id} in the week of {wk}")
+            owed = self.get_timesheet(emp_id, wk.isoformat()).week_totals.overtime_hours_owed
+            unpaid = round(owed - pay.overtime_hours, 2)
+            if hours > unpaid + 0.01:
+                raise ToolInputError(f"{emp_id} is owed {unpaid:.2f} unpaid overtime hours that week, "
+                                     f"so {hours:.2f} is too many")
+            change = {"action": action, "hours": round(hours, 2), "week": wk.isoformat()}
+            before = {"regular_hours": pay.regular_hours, "overtime_hours": pay.overtime_hours}
+            after = {"regular_hours": round(pay.regular_hours - hours, 2),
+                     "overtime_hours": round(pay.overtime_hours + hours, 2)}
+            checks = {"overtime_owed_hours": owed, "unpaid_before": unpaid,
+                      "unpaid_after": round(unpaid - hours, 2), "clears_error": round(unpaid - hours, 2) <= 0.02}
+            return self._queue(kind="punch_correction", target_id=f"{emp_id}:{wk.isoformat()}", employee_id=emp_id,
+                               error_type=error_type, change=change, before=before, after=after, checks=checks,
+                               reason=reason, run_id=run_id)
+
+        day_punches = list(self.punches_by_day.get((emp_id, day), []))
+        if action == "add_punch":
+            if punch_type not in PUNCH_TYPES:
+                raise ToolInputError(f"punch_type must be one of {', '.join(PUNCH_TYPES)}")
+            t = self._time(time, "time")
+            new = d.Punch("new", emp_id, anchor.location_id, day, punch_type,
+                          datetime.combine(day, datetime.strptime(t, "%H:%M").time()))
+            after_punches = day_punches + [new]
+            change = {"action": action, "punch_type": punch_type, "time": t,
+                      "location_id": anchor.location_id, "date": day.isoformat()}
+            target = f"{emp_id}:{day.isoformat()}"
+        elif action == "edit_punch_time":
+            t = self._time(time, "time")
+            new_ts = datetime.combine(day, datetime.strptime(t, "%H:%M").time())
+            if new_ts == anchor.timestamp:
+                raise ToolInputError("the new time is the same as the current time")
+            after_punches = [p if p.punch_id != punch_id else
+                             d.Punch(p.punch_id, p.employee_id, p.location_id, p.shift_date, p.punch_type, new_ts)
+                             for p in day_punches]
+            change = {"action": action, "punch_id": punch_id, "from": anchor.timestamp.strftime("%H:%M"), "to": t}
+            target = punch_id
+        elif action == "remove_site_punches":
+            # For an overlap: drop every punch this person has at the punch's site that day.
+            removed = [p for p in day_punches if p.location_id == anchor.location_id]
+            if len(removed) == len(day_punches):
+                raise ToolInputError("that would remove every punch of the day; pick a punch from the "
+                                     "site that should not be there")
+            after_punches = [p for p in day_punches if p.location_id != anchor.location_id]
+            change = {"action": action, "location_id": anchor.location_id, "date": day.isoformat(),
+                      "punch_ids": [p.punch_id for p in removed]}
+            target = f"{emp_id}:{day.isoformat()}:{anchor.location_id}"
+        else:  # remove_punch
+            after_punches = [p for p in day_punches if p.punch_id != punch_id]
+            change = {"action": action, "punch_id": punch_id, "punch_type": anchor.punch_type,
+                      "time": anchor.timestamp.strftime("%H:%M"), "location_id": anchor.location_id}
+            target = punch_id
+
+        before, after = self._day_state(day_punches), self._day_state(after_punches)
+        if error_type == "missed_punch":
+            clears = after["complete"]
+        else:  # overlapping_punches
+            clears = after["overlaps"] == 0 and before["overlaps"] > 0
+        checks = {"clears_error": clears, "problems_before": len(before["problems"]) if not before["complete"] else 0,
+                  "problems_after": 0 if after["complete"] else len(after["problems"])}
+        return self._queue(kind="punch_correction", target_id=target, employee_id=emp_id, error_type=error_type,
+                           change=change, before=before, after=after, checks=checks, reason=reason, run_id=run_id)
+
+    def propose_swap_decision(self, request_id: str, decision: str, reason: str,
+                              run_id: str | None = None) -> ProposalResult:
+        """Queue an approve or decline for a swap request, for a manager to confirm."""
+        if decision not in ("approve", "decline"):
+            raise ToolInputError("decision must be approve or decline")
+        reason = self._reason(reason)
+        check = self.check_swap(request_id)  # also checks the id
+        change = {"decision": decision}
+        before = {"status": self.swap_status.get(request_id, "pending"), "shift_id": check.shift.shift_id,
+                  "assigned_to": check.requester_id}
+        after = {"status": "approved" if decision == "approve" else "declined", "shift_id": check.shift.shift_id,
+                 "assigned_to": check.taker_id if decision == "approve" else check.requester_id}
+        checks = {"rule_engine_recommendation": check.recommendation,
+                  "matches_rule_engine": decision == check.recommendation,
+                  "failed_checks": [c.check for c in check.checks if not c.passed]}
+        return self._queue(kind="swap_decision", target_id=request_id, employee_id=check.requester_id,
+                           error_type=None, change=change, before=before, after=after, checks=checks,
+                           reason=reason, run_id=run_id)
 
     # ---------- masking ----------
 

@@ -11,12 +11,15 @@ from pathlib import Path
 import pytest
 from mcp import Client, StdioServerParameters
 
+from shiftsense.approvals import ApprovalStore
 from shiftsense.server import build_server
 from shiftsense.wfm_tools import WfmData
 
 pytestmark = pytest.mark.anyio
 
-EXPECTED_TOOLS = {"get_timesheet", "list_exceptions", "get_pay_rules", "check_swap", "find_cover"}
+READ_TOOLS = {"get_timesheet", "list_exceptions", "get_pay_rules", "check_swap", "find_cover"}
+PROPOSE_TOOLS = {"propose_correction", "propose_swap_decision"}
+EXPECTED_TOOLS = READ_TOOLS | PROPOSE_TOOLS
 SRC_DIR = Path(__file__).resolve().parents[1] / "src"
 
 
@@ -27,7 +30,8 @@ def anyio_backend():
 
 @pytest.fixture(scope="module")
 def wfm():
-    return WfmData()
+    # A throwaway approval queue, so no test writes to data/approvals.db.
+    return WfmData(approvals=ApprovalStore(":memory:"))
 
 
 @pytest.fixture(scope="module")
@@ -40,21 +44,55 @@ async def call(server, name, args):
         return await client.call_tool(name, args)
 
 
-async def test_server_lists_five_read_only_tools(server):
+async def test_server_lists_five_read_tools_and_two_propose_tools(server):
     async with Client(server) as client:
         tools = (await client.list_tools()).tools
     assert {t.name for t in tools} == EXPECTED_TOOLS
     for t in tools:
-        assert t.annotations.read_only_hint is True
+        assert t.annotations.read_only_hint is (t.name in READ_TOOLS)
         assert t.annotations.destructive_hint is False
         assert t.output_schema, f"{t.name} has no output schema"
         assert t.description
 
 
-async def test_no_write_or_approve_tool_is_exposed(server):
+async def test_no_approve_or_direct_write_tool_is_exposed(server):
+    """Proposals only queue a change. Approving belongs to the manager, never to an MCP client."""
     async with Client(server) as client:
         names = {t.name for t in (await client.list_tools()).tools}
-    assert not any(word in n for n in names for word in ("approve", "propose", "update", "delete", "write"))
+    assert not any(word in n for n in names for word in ("approve", "update", "delete", "write", "apply", "set_"))
+    assert {n for n in names if n.startswith("propose")} == PROPOSE_TOOLS
+
+
+async def test_propose_correction_tool_queues_a_pending_change(server, wfm):
+    r = await call(server, "propose_correction", {
+        "punch_id": "P00085", "error_type": "missed_punch", "action": "add_punch",
+        "punch_type": "OUT", "time": "14:30", "reason": "IN at 06:03 has no OUT; add OUT at the 14:30 shift end"})
+    assert not r.is_error
+    out = r.structured_content
+    assert out["status"] == "pending" and out["checks"]["clears_error"] is True
+    assert wfm.approvals.get(out["change_id"]).status == "pending"
+    assert "Nothing has changed" in out["message"]
+
+
+async def test_propose_swap_decision_tool(server, wfm):
+    r = await call(server, "propose_swap_decision",
+                   {"request_id": "R003", "decision": "decline", "reason": "taker lacks the required skill"})
+    assert not r.is_error
+    assert r.structured_content["checks"]["matches_rule_engine"] is True
+
+
+@pytest.mark.parametrize("args", [
+    {"punch_id": "P00085", "error_type": "missed_meal_break", "action": "add_punch", "reason": "x" * 20},
+    {"punch_id": "P00085", "error_type": "missed_punch", "action": "approve", "reason": "x" * 20},
+    {"punch_id": "P00085", "error_type": "missed_punch", "action": "add_punch", "reason": "short"},
+    {"punch_id": "P00085", "error_type": "missed_punch", "action": "add_punch", "reason": "x" * 20,
+     "punch_type": "OUT", "time": "2.30pm"},
+    {"punch_id": "P99999", "error_type": "missed_punch", "action": "add_punch", "reason": "x" * 20,
+     "punch_type": "OUT", "time": "14:30"},
+])
+async def test_propose_correction_rejects_bad_arguments(server, args):
+    r = await call(server, "propose_correction", args)
+    assert r.is_error
 
 
 async def test_instructions_say_synthetic_and_list_periods(server, wfm):

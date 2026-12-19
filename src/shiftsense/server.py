@@ -1,8 +1,8 @@
-"""wfm-mcp: the ShiftSense MCP server (phase 2).
+"""wfm-mcp: the ShiftSense MCP server.
 
 It puts the phase 1 data and rule engine behind five read-only tools that
 any MCP client can call (the MCP Inspector, Claude Desktop, or the LangGraph
-agent in phase 3):
+agent in agent.py):
 
   get_timesheet(employee_id, period)    punches and planned shifts for one person, one week
   list_exceptions(location_id, period)  errors the rule engine found, max 200 rows
@@ -10,10 +10,19 @@ agent in phase 3):
   check_swap(request_id)                pass or fail per rule for one swap request
   find_cover(shift_id)                  up to 5 people who could take a shift without breaking a rule
 
+and two propose tools (phase 3) that only queue a change for a manager:
+
+  propose_correction(punch_id, error_type, action, reason, ...)   a timesheet fix
+  propose_swap_decision(request_id, decision, reason)             approve or decline a swap
+
+A proposal is a pending row in the approval queue (approvals.py). It changes
+no punch, schedule or pay. There is deliberately no approve tool on this
+server: approving belongs to the manager (agent.py's approval pause, or
+manager.py), never to an MCP client.
+
 Built with MCPServer from the official MCP Python SDK (the SDK's new name for
 FastMCP). Inputs are typed and checked before any tool runs. Answers name
-people only by employee id and pass through masking. Nothing here changes
-data; the propose tools and the approval queue come in phase 3.
+people only by employee id and pass through masking.
 
 Run:  python -m shiftsense.server                          (stdio, for Claude Desktop and the Inspector)
       python -m shiftsense.server --transport streamable-http --port 8000
@@ -30,13 +39,17 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from . import data as d
+from .approvals import ApprovalStore
 from .rules import DEFAULT_RULES_PATH
 from .wfm_tools import (
+    MAX_REASON_CHARS,
+    MIN_REASON_CHARS,
     MAX_COVER_NAMES,
     MAX_EXCEPTION_ROWS,
     CoverList,
     ExceptionList,
     PayRulesInfo,
+    ProposalResult,
     SwapCheck,
     Timesheet,
     ToolInputError,
@@ -56,7 +69,17 @@ ShiftId = Annotated[str, Field(pattern=r"^S\d{4}$", description="Planned shift i
 ErrorType = Literal["missed_punch", "overlapping_punches", "unpaid_overtime",
                     "missed_meal_break", "short_rest", "over_weekly_limit"]
 
+PunchId = Annotated[str, Field(pattern=r"^P\d{5}$", description="Punch id, for example P00085")]
+FixableErrorType = Literal["missed_punch", "overlapping_punches", "unpaid_overtime"]
+CorrectionAction = Literal["add_punch", "edit_punch_time", "remove_punch", "remove_site_punches", "pay_overtime"]
+Reason = Annotated[str, Field(min_length=MIN_REASON_CHARS, max_length=MAX_REASON_CHARS,
+                              description="Why, in plain words, naming the rule the change fixes")]
+ClockTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="24-hour time, for example 14:30")]
+
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+# A proposal writes one pending row to the approval queue and nothing else. Sending the
+# same proposal twice returns the row that already waits, so it is idempotent.
+PROPOSE_ONLY = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 
 
 def _instructions(wfm: WfmData) -> str:
@@ -64,19 +87,23 @@ def _instructions(wfm: WfmData) -> str:
     sites = ", ".join(f"{k} ({v['name']})" for k, v in sorted(wfm.locations.items()))
     return (
         "ShiftSense workforce data server. All data is synthetic. "
-        "Every tool is read-only: nothing you call here changes a timesheet, a schedule or pay. "
+        "The five read tools are read-only. The two propose tools only add a pending request to a "
+        "manager's approval queue: nothing you call here changes a timesheet, a schedule or pay, "
+        "and only a manager can approve, outside this server. "
         "People appear only as employee ids such as E010; names and contact details are never returned. "
         f"Pay periods are weeks, given by their Monday: {periods}. Sites: {sites}. "
         "Use list_exceptions to find errors, get_timesheet to see the punches behind one, "
         "get_pay_rules for the rule that applies, check_swap for a swap request and find_cover for a shift. "
-        "Base every claim on a tool result and cite its punch, shift or request ids."
+        "Base every claim on a tool result and cite its punch, shift or request ids. "
+        "Propose a fix only for missed_punch, overlapping_punches or unpaid_overtime; report meal breaks, "
+        "short rest and weekly limits to the manager without a fix."
     )
 
 
 def build_server(wfm: WfmData | None = None) -> MCPServer:
     """Make the server. Pass a WfmData to use other data (the tests do this)."""
     wfm = wfm or WfmData()
-    mcp = MCPServer(name=SERVER_NAME, title="ShiftSense workforce data", version="0.2.0",
+    mcp = MCPServer(name=SERVER_NAME, title="ShiftSense workforce data", version="0.3.0",
                     instructions=_instructions(wfm))
 
     def run(fn, *args):
@@ -126,6 +153,33 @@ def build_server(wfm: WfmData | None = None) -> MCPServer:
         """
         return run(wfm.find_cover, shift_id, limit)
 
+    @mcp.tool(annotations=PROPOSE_ONLY)
+    def propose_correction(punch_id: PunchId, error_type: FixableErrorType, action: CorrectionAction,
+                           reason: Reason, time: ClockTime | None = None,
+                           punch_type: Literal["IN", "MEAL_START", "MEAL_END", "OUT"] | None = None,
+                           hours: Annotated[float, Field(gt=0, le=40)] | None = None) -> ProposalResult:
+        """Queue a timesheet fix for a manager to approve. Nothing changes until a manager approves it.
+
+        Actions:
+          add_punch            add a missing punch (punch_type and time) on the day of punch_id
+          edit_punch_time      move punch_id to a new time
+          remove_punch         remove punch_id (for example a duplicate IN)
+          remove_site_punches  remove every punch at punch_id's site that day (for an overlap)
+          pay_overtime         pay `hours` of unpaid overtime in the week of punch_id
+        The answer shows the day or pay before and after, and whether the fix clears the error.
+        """
+        return run(wfm.propose_correction, punch_id, error_type, action, reason, time, punch_type, hours)
+
+    @mcp.tool(annotations=PROPOSE_ONLY)
+    def propose_swap_decision(request_id: RequestId, decision: Literal["approve", "decline"],
+                              reason: Reason) -> ProposalResult:
+        """Queue an approve or decline for a shift swap request, for a manager to confirm.
+
+        The answer says whether the decision matches the rule engine's recommendation. Nothing changes
+        until a manager approves it.
+        """
+        return run(wfm.propose_swap_decision, request_id, decision, reason)
+
     return mcp
 
 
@@ -136,9 +190,12 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--data", default=str(d.DEFAULT_DATA_DIR), help="folder with the generated CSVs")
     ap.add_argument("--rules", default=str(DEFAULT_RULES_PATH), help="path to pay_rules.yaml")
+    ap.add_argument("--approvals", default=None,
+                    help="approval queue file (default: $SHIFTSENSE_APPROVALS_DB or data/approvals.db)")
     args = ap.parse_args()
 
-    server = build_server(WfmData(Path(args.data), Path(args.rules)))
+    store = ApprovalStore(args.approvals) if args.approvals else None
+    server = build_server(WfmData(Path(args.data), Path(args.rules), approvals=store))
     if args.transport == "stdio":
         server.run("stdio")
     else:
