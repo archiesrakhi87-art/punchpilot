@@ -11,13 +11,18 @@ and decides, outside the agent and outside the MCP server:
 
 Use --db to point at another queue file. Phase 6 replaces this with the
 Manager tab of the demo page.
+
+Phase 4: a manager may only decide changes at their own sites, as listed
+under roles.managers in config/guardrails.yaml (made-up ids such as M001).
 """
 from __future__ import annotations
 
 import argparse
 import json
 
+from . import data as d
 from .approvals import ApprovalError, ApprovalStore, ChangeRecord
+from .guardrails import RolePolicy, load_guardrail_config
 
 
 def _line(r: ChangeRecord) -> str:
@@ -28,6 +33,7 @@ def _line(r: ChangeRecord) -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Review the ShiftSense approval queue.")
     ap.add_argument("--db", default=None, help="queue file (default: $SHIFTSENSE_APPROVALS_DB or data/approvals.db)")
+    ap.add_argument("--data", default=str(d.DEFAULT_DATA_DIR), help="folder with employees.csv (for each change's site)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     ls = sub.add_parser("list", help="list changes")
     ls.add_argument("--status", choices=["pending", "approved", "rejected", "all"], default="pending")
@@ -50,6 +56,11 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "show":
             print(json.dumps(store.get(args.change_id).model_dump(), indent=2))
         else:
+            policy = RolePolicy.from_config(load_guardrail_config())
+            sites = {e.employee_id: e.home_location_id for e in d.load_employees(args.data).values()}
+            problem = policy.manager_problem(args.manager, sites.get(store.get(args.change_id).employee_id))
+            if problem:
+                raise ApprovalError(problem)
             r = store.decide(args.change_id, args.cmd, args.manager, args.note)
             print(_line(r))
     except ApprovalError as e:

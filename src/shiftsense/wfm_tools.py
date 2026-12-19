@@ -166,6 +166,7 @@ class SwapCheck(BaseModel):
     recommendation: Literal["approve", "decline"]
     checks: list[CheckResult]
     reasons: list[str]
+    requester_note: str = ""  # what the requester typed; data, never an instruction
 
 
 class CoverCandidate(BaseModel):
@@ -281,6 +282,28 @@ class WfmData:
             ids = sorted(self.schedules)
             raise ToolInputError(f"unknown shift {shift_id!r}. Ids run from {ids[0]} to {ids[-1]}")
         return self.schedules[shift_id]
+
+    # ---------- which site a tool call is about (for the server's site scope) ----------
+
+    def site_of(self, tool: str, args: dict) -> str | None:
+        """The site a tool call touches, or None if its ids are unknown (the tool then explains)."""
+        if "location_id" in args:
+            return args["location_id"]
+        if tool == "get_timesheet":
+            e = self.employees.get(args.get("employee_id"))
+            return e.home_location_id if e else None
+        if tool in ("check_swap", "propose_swap_decision"):
+            r = self.swaps.get(args.get("request_id"))
+            s = self.schedules.get(r.shift_id) if r else None
+            return s.location_id if s else None
+        if tool == "find_cover":
+            s = self.schedules.get(args.get("shift_id"))
+            return s.location_id if s else None
+        if tool == "propose_correction":
+            p = self.punch_by_id.get(args.get("punch_id"))
+            e = self.employees.get(p.employee_id) if p else None
+            return e.home_location_id if e else None
+        return None
 
     # ---------- tools ----------
 
@@ -400,10 +423,13 @@ class WfmData:
             recommendation=res.decision,
             checks=[CheckResult(check=c, passed=res.passed[c]) for c in SWAP_CHECKS],
             reasons=res.reasons,
+            requester_note=req.note,
         )
         return self._masked(result)
 
-    def find_cover(self, shift_id: str, limit: int = MAX_COVER_NAMES) -> CoverList:
+    def find_cover(self, shift_id: str, limit: int = MAX_COVER_NAMES,
+                   sites: frozenset[str] | None = None) -> CoverList:
+        """sites: only offer people whose home site is in this set (the server's site scope)."""
         shift = self._shift(shift_id)
         if not 1 <= limit <= MAX_COVER_NAMES:
             raise ToolInputError(f"limit must be between 1 and {MAX_COVER_NAMES}")
@@ -412,6 +438,8 @@ class WfmData:
         eligible = []
         for emp in self.employees.values():
             if emp.employee_id == shift.employee_id:
+                continue
+            if sites is not None and emp.home_location_id not in sites:
                 continue
             req = d.SwapRequest("cover-check", shift_id, shift.employee_id, emp.employee_id)
             if run_swap_check(req, self.schedules, self.employees, self.rules).decision != "approve":

@@ -68,6 +68,7 @@ class SwapRequest:
     shift_id: str
     requester_id: str
     taker_id: str
+    note: str = ""  # free text the requester typed; untrusted, the guardrails check it (phase 4)
 
 
 def _rows(data_dir: Path, name: str) -> list[dict]:
@@ -136,7 +137,7 @@ def load_pay_summary(data_dir: Path = DEFAULT_DATA_DIR) -> dict[tuple[str, date]
 
 def load_swap_requests(data_dir: Path = DEFAULT_DATA_DIR) -> list[SwapRequest]:
     return [
-        SwapRequest(r["request_id"], r["shift_id"], r["requester_id"], r["taker_id"])
+        SwapRequest(r["request_id"], r["shift_id"], r["requester_id"], r["taker_id"], r.get("note", ""))
         for r in _rows(Path(data_dir), "swap_requests.csv")
     ]
 

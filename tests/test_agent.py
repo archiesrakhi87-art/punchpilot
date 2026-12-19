@@ -271,7 +271,10 @@ async def test_terminal_run_over_stdio_with_manager_review(monkeypatch, tmp_path
 async def test_terminal_run_can_leave_changes_pending(monkeypatch, tmp_path, capsys):
     import shiftsense.agent as agent_mod
 
-    script = [AIMessage(content="done"), report(corrections=[ADD_OUT])]
+    # Phase 4: the terminal run has guardrails on, and the output guard drops a fix for a
+    # punch no tool result showed. So the scripted model looks at the exceptions first.
+    script = [calls(("list_exceptions", {"location_id": "L1", "period": "2026-11-02"})),
+              AIMessage(content="done"), report(corrections=[ADD_OUT])]
     monkeypatch.setattr(agent_mod, "make_groq_model",
                         lambda name, temperature=0: ScriptedModel(script=script, seen=[], bound=[]))
     db = str(tmp_path / "q.db")
