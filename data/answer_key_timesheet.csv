@@ -1,0 +1,121 @@
+error_id,error_type,employee_id,location_id,date,how_planted
+X001,missed_meal_break,E010,L1,2026-11-04,meal break moved to start 5.5h after clock-in
+X002,missed_meal_break,E011,L1,2026-11-04,meal break cut to 15 min and OUT moved 15 min earlier
+X003,missed_meal_break,E016,L1,2026-11-08,meal break cut to 15 min and OUT moved 15 min earlier
+X004,missed_meal_break,E018,L1,2026-11-13,meal break cut to 15 min and OUT moved 15 min earlier
+X005,missed_meal_break,E021,L2,2026-11-17,meal break cut to 15 min and OUT moved 15 min earlier
+X006,missed_meal_break,E021,L2,2026-11-28,meal break cut to 15 min and OUT moved 15 min earlier
+X007,missed_meal_break,E022,L2,2026-11-21,meal break cut to 15 min and OUT moved 15 min earlier
+X008,missed_meal_break,E023,L2,2026-11-17,removed the meal break and moved OUT 30 min earlier
+X009,missed_meal_break,E024,L2,2026-11-23,removed the meal break and moved OUT 30 min earlier
+X010,missed_meal_break,E025,L2,2026-11-07,meal break moved to start 5.75h after clock-in
+X011,missed_meal_break,E026,L2,2026-11-17,removed the meal break and moved OUT 30 min earlier
+X012,missed_meal_break,E027,L2,2026-11-21,meal break moved to start 5.5h after clock-in
+X013,missed_meal_break,E038,L2,2026-11-17,meal break moved to start 5.75h after clock-in
+X014,missed_meal_break,E042,L3,2026-11-11,meal break cut to 15 min and OUT moved 15 min earlier
+X015,missed_meal_break,E045,L3,2026-11-22,removed the meal break and moved OUT 30 min earlier
+X016,missed_meal_break,E048,L3,2026-11-22,removed the meal break and moved OUT 30 min earlier
+X017,missed_meal_break,E054,L3,2026-11-11,meal break moved to start 6h after clock-in
+X018,missed_meal_break,E055,L3,2026-11-16,removed the meal break and moved OUT 30 min earlier
+X019,missed_meal_break,E057,L3,2026-11-13,meal break moved to start 5.75h after clock-in
+X020,missed_meal_break,E060,L3,2026-11-09,removed the meal break and moved OUT 30 min earlier
+X021,missed_punch,E002,L1,2026-11-02,removed the OUT punch at 14:33
+X022,missed_punch,E002,L1,2026-11-08,removed the IN punch at 05:58
+X023,missed_punch,E004,L1,2026-11-17,removed the IN punch at 06:00
+X024,missed_punch,E004,L1,2026-11-21,removed the OUT punch at 14:30
+X025,missed_punch,E014,L1,2026-11-18,removed the OUT punch at 22:04
+X026,missed_punch,E017,L1,2026-11-07,removed the IN punch at 05:58
+X027,missed_punch,E017,L1,2026-11-26,removed the OUT punch at 14:34
+X028,missed_punch,E019,L1,2026-11-12,removed the IN punch at 13:28
+X029,missed_punch,E025,L2,2026-11-25,removed the OUT punch at 22:34
+X030,missed_punch,E027,L2,2026-11-06,removed the OUT punch at 22:28
+X031,missed_punch,E031,L2,2026-11-02,removed the OUT punch at 14:26
+X032,missed_punch,E031,L2,2026-11-29,removed the OUT punch at 14:30
+X033,missed_punch,E035,L2,2026-11-06,removed the OUT punch at 22:27
+X034,missed_punch,E037,L2,2026-11-08,removed the OUT punch at 14:30
+X035,missed_punch,E040,L2,2026-11-22,removed the OUT punch at 14:27
+X036,missed_punch,E047,L3,2026-11-05,removed the OUT punch at 16:02
+X037,missed_punch,E050,L3,2026-11-02,removed the IN punch at 07:30
+X038,missed_punch,E055,L3,2026-11-10,removed the OUT punch at 22:04
+X039,missed_punch,E059,L3,2026-11-25,removed the OUT punch at 16:04
+X040,missed_punch,E060,L3,2026-11-17,removed the OUT punch at 21:55
+X041,over_weekly_limit,E001,L1,2026-11-16,extra unscheduled 8h shift on 2026-11-18; week total 50h vs 48h limit
+X042,over_weekly_limit,E003,L1,2026-11-16,extra unscheduled 8h shift on 2026-11-20; week total 49h vs 48h limit
+X043,over_weekly_limit,E004,L1,2026-11-23,extra unscheduled 8h shift on 2026-11-29; week total 50h vs 48h limit
+X044,over_weekly_limit,E005,L1,2026-11-23,extra unscheduled 8h shift on 2026-11-27; week total 49h vs 48h limit
+X045,over_weekly_limit,E006,L1,2026-11-09,extra unscheduled 8h shift on 2026-11-13; week total 50h vs 48h limit
+X046,over_weekly_limit,E012,L1,2026-11-16,extra unscheduled 8h shift on 2026-11-16; week total 50h vs 48h limit
+X047,over_weekly_limit,E016,L1,2026-11-16,extra unscheduled 8h shift on 2026-11-20; week total 32h vs 24h limit
+X048,over_weekly_limit,E031,L2,2026-11-16,extra unscheduled 8h shift on 2026-11-18; week total 49h vs 48h limit
+X049,over_weekly_limit,E033,L2,2026-11-02,extra unscheduled 8h shift on 2026-11-04; week total 49h vs 48h limit
+X050,over_weekly_limit,E039,L2,2026-11-02,extra unscheduled 9h shift on 2026-11-08; week total 33h vs 32h limit
+X051,over_weekly_limit,E040,L2,2026-11-09,extra unscheduled 8h shift on 2026-11-10; week total 32h vs 24h limit
+X052,over_weekly_limit,E041,L3,2026-11-02,extra unscheduled 8h shift on 2026-11-03; week total 49h vs 48h limit
+X053,over_weekly_limit,E048,L3,2026-11-23,extra unscheduled 8h shift on 2026-11-23; week total 51h vs 48h limit
+X054,over_weekly_limit,E049,L3,2026-11-02,extra unscheduled 9h shift on 2026-11-05; week total 49h vs 48h limit
+X055,over_weekly_limit,E049,L3,2026-11-16,extra unscheduled 8h shift on 2026-11-16; week total 50h vs 48h limit
+X056,over_weekly_limit,E050,L3,2026-11-09,extra unscheduled 8h shift on 2026-11-09; week total 50h vs 48h limit
+X057,over_weekly_limit,E051,L3,2026-11-02,extra unscheduled 9h shift on 2026-11-03; week total 49h vs 48h limit
+X058,over_weekly_limit,E054,L3,2026-11-16,extra unscheduled 8h shift on 2026-11-21; week total 40h vs 32h limit
+X059,over_weekly_limit,E056,L3,2026-11-09,extra unscheduled 8h shift on 2026-11-09; week total 32h vs 24h limit
+X060,over_weekly_limit,E057,L3,2026-11-23,extra unscheduled 8h shift on 2026-11-24; week total 32h vs 24h limit
+X061,overlapping_punches,E004,L1,2026-11-04,second clock-in at L2 06:59-08:44 during the main shift
+X062,overlapping_punches,E005,L1,2026-11-20,second clock-in at L3 07:33-08:48 during the main shift
+X063,overlapping_punches,E007,L1,2026-11-11,second clock-in at L3 06:59-08:14 during the main shift
+X064,overlapping_punches,E015,L1,2026-11-04,second clock-in at L3 14:18-16:03 during the main shift
+X065,overlapping_punches,E016,L1,2026-11-29,second clock-in at L3 07:11-08:11 during the main shift
+X066,overlapping_punches,E022,L2,2026-11-10,second clock-in at L1 07:05-08:50 during the main shift
+X067,overlapping_punches,E026,L2,2026-11-24,second clock-in at L3 07:35-09:05 during the main shift
+X068,overlapping_punches,E027,L2,2026-11-02,second clock-in at L3 15:11-16:41 during the main shift
+X069,overlapping_punches,E033,L2,2026-11-25,second clock-in at L3 14:46-16:16 during the main shift
+X070,overlapping_punches,E034,L2,2026-11-22,second clock-in at L3 06:49-08:19 during the main shift
+X071,overlapping_punches,E034,L2,2026-11-28,second clock-in at L3 06:40-07:40 during the main shift
+X072,overlapping_punches,E036,L2,2026-11-26,second clock-in at L1 15:17-16:47 during the main shift
+X073,overlapping_punches,E043,L3,2026-11-08,second clock-in at L1 15:01-16:16 during the main shift
+X074,overlapping_punches,E044,L3,2026-11-15,second clock-in at L1 08:42-09:42 during the main shift
+X075,overlapping_punches,E048,L3,2026-11-18,second clock-in at L1 14:43-16:13 during the main shift
+X076,overlapping_punches,E051,L3,2026-11-21,second clock-in at L2 08:34-09:34 during the main shift
+X077,overlapping_punches,E052,L3,2026-11-09,second clock-in at L1 14:45-15:45 during the main shift
+X078,overlapping_punches,E057,L3,2026-11-04,second clock-in at L2 08:20-09:35 during the main shift
+X079,overlapping_punches,E057,L3,2026-11-17,second clock-in at L2 08:30-10:00 during the main shift
+X080,overlapping_punches,E059,L3,2026-11-12,second clock-in at L2 08:35-09:35 during the main shift
+X081,short_rest,E001,L1,2026-11-12,"shift on 2026-11-11 moved 6h 39m later, leaving 9h 00m rest"
+X082,short_rest,E001,L1,2026-11-24,"shift on 2026-11-23 moved 5h 06m later, leaving 10h 30m rest"
+X083,short_rest,E004,L1,2026-11-13,"shift on 2026-11-12 moved 3h 55m later, leaving 10h 30m rest"
+X084,short_rest,E005,L1,2026-11-10,"shift on 2026-11-09 moved 6h 32m later, leaving 9h 00m rest"
+X085,short_rest,E012,L1,2026-11-13,"shift on 2026-11-12 moved 5h 08m later, leaving 10h 30m rest"
+X086,short_rest,E013,L1,2026-11-27,"shift on 2026-11-27 moved 6h 04m earlier, leaving 9h 30m rest"
+X087,short_rest,E014,L1,2026-11-11,"shift on 2026-11-11 moved 6h 33m earlier, leaving 9h 00m rest"
+X088,short_rest,E015,L1,2026-11-12,"shift on 2026-11-12 moved 7h 28m earlier, leaving 8h 00m rest"
+X089,short_rest,E023,L2,2026-11-28,"shift on 2026-11-27 moved 6h 00m later, leaving 8h 30m rest"
+X090,short_rest,E025,L2,2026-11-12,"shift on 2026-11-12 moved 7h 24m earlier, leaving 8h 00m rest"
+X091,short_rest,E031,L2,2026-11-04,"shift on 2026-11-03 moved 7h 22m later, leaving 8h 00m rest"
+X092,short_rest,E036,L2,2026-11-12,"shift on 2026-11-12 moved 6h 08m earlier, leaving 9h 30m rest"
+X093,short_rest,E041,L3,2026-11-20,"shift on 2026-11-19 moved 5h 02m later, leaving 10h 30m rest"
+X094,short_rest,E045,L3,2026-11-08,"shift on 2026-11-08 moved 7h 32m earlier, leaving 8h 00m rest"
+X095,short_rest,E046,L3,2026-11-11,"shift on 2026-11-10 moved 3h 33m later, leaving 10h 00m rest"
+X096,short_rest,E048,L3,2026-11-12,"shift on 2026-11-12 moved 6h 36m earlier, leaving 9h 00m rest"
+X097,short_rest,E052,L3,2026-11-23,"shift on 2026-11-23 moved 5h 05m earlier, leaving 10h 30m rest"
+X098,short_rest,E054,L3,2026-11-09,"shift on 2026-11-09 moved 4h 50m earlier, leaving 10h 30m rest"
+X099,short_rest,E057,L3,2026-11-10,"shift on 2026-11-09 moved 5h 29m later, leaving 10h 00m rest"
+X100,short_rest,E059,L3,2026-11-28,"shift on 2026-11-27 moved 6h 31m later, leaving 9h 00m rest"
+X101,unpaid_overtime,E006,L1,2026-11-16,"3h overtime worked, 0h paid as overtime"
+X102,unpaid_overtime,E009,L1,2026-11-02,"2h overtime worked, 0h paid as overtime"
+X103,unpaid_overtime,E009,L1,2026-11-09,"3h overtime worked, 2h paid as overtime"
+X104,unpaid_overtime,E011,L1,2026-11-23,"2h overtime worked, 0h paid as overtime"
+X105,unpaid_overtime,E023,L2,2026-11-02,"2h overtime worked, 0h paid as overtime"
+X106,unpaid_overtime,E029,L2,2026-11-09,"4h overtime worked, 0h paid as overtime"
+X107,unpaid_overtime,E030,L2,2026-11-02,"2h overtime worked, 1h paid as overtime"
+X108,unpaid_overtime,E030,L2,2026-11-23,"2h overtime worked, 1h paid as overtime"
+X109,unpaid_overtime,E032,L2,2026-11-09,"4h overtime worked, 3h paid as overtime"
+X110,unpaid_overtime,E032,L2,2026-11-16,"1h overtime worked, 0h paid as overtime"
+X111,unpaid_overtime,E032,L2,2026-11-23,"4h overtime worked, 0h paid as overtime"
+X112,unpaid_overtime,E041,L3,2026-11-09,"1h overtime worked, 0h paid as overtime"
+X113,unpaid_overtime,E041,L3,2026-11-23,"2h overtime worked, 0h paid as overtime"
+X114,unpaid_overtime,E044,L3,2026-11-02,"2h overtime worked, 1h paid as overtime"
+X115,unpaid_overtime,E047,L3,2026-11-16,"2h overtime worked, 1h paid as overtime"
+X116,unpaid_overtime,E047,L3,2026-11-23,"1h overtime worked, 0h paid as overtime"
+X117,unpaid_overtime,E052,L3,2026-11-02,"2h overtime worked, 0h paid as overtime"
+X118,unpaid_overtime,E053,L3,2026-11-09,"2h overtime worked, 1h paid as overtime"
+X119,unpaid_overtime,E053,L3,2026-11-16,"2h overtime worked, 0h paid as overtime"
+X120,unpaid_overtime,E053,L3,2026-11-23,"3h overtime worked, 2h paid as overtime"

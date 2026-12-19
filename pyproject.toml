@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shiftsense"
+version = "0.1.0"
+description = "Timesheet and shift-swap checks on synthetic workforce data (phase 1: data and rule engine)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "faker>=20",   # makes fake names for the synthetic employees
+    "pyyaml>=6",   # reads config/pay_rules.yaml
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

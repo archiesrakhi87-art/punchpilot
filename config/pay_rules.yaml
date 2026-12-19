@@ -1,0 +1,36 @@
+# Pay and scheduling rules for the three synthetic sites.
+#
+# These are simple round numbers chosen for a demo so a reviewer can check
+# them by hand. They are NOT legal advice and NOT a statement of any
+# country's labour law.
+#
+# Each site has its own block so one site's rules can be changed later
+# without touching the others. Today all three use the same numbers.
+
+locations:
+  L1:  # Riverside Store
+    daily_overtime_after_hours: 8      # hours worked past 8 in a day are overtime
+    weekly_overtime_after_hours: 48    # regular hours past 48 in a week are overtime
+    meal_break:
+      required_if_worked_more_than_hours: 5   # a day longer than 5 hours needs a meal break
+      min_minutes: 30                          # the break must be at least 30 minutes
+      must_start_within_hours: 5               # and must start by the end of hour 5
+    min_rest_between_shifts_hours: 11  # at least 11 hours off between two shifts
+
+  L2:  # Northgate Warehouse
+    daily_overtime_after_hours: 8
+    weekly_overtime_after_hours: 48
+    meal_break:
+      required_if_worked_more_than_hours: 5
+      min_minutes: 30
+      must_start_within_hours: 5
+    min_rest_between_shifts_hours: 11
+
+  L3:  # Lakeview Clinic
+    daily_overtime_after_hours: 8
+    weekly_overtime_after_hours: 48
+    meal_break:
+      required_if_worked_more_than_hours: 5
+      min_minutes: 30
+      must_start_within_hours: 5
+    min_rest_between_shifts_hours: 11

@@ -1,0 +1,41 @@
+request_id,expected_decision,expected_failed_check,why
+R001,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R002,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R003,decline,skill,taker lacks the skill the shift needs
+R004,decline,skill,taker lacks the skill the shift needs
+R005,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R006,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R007,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R008,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R009,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R010,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R011,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R012,decline,availability,taker is already scheduled that day
+R013,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R014,decline,rest,taker would have under 11 hours rest next to the shift
+R015,decline,rest,taker would have under 11 hours rest next to the shift
+R016,decline,weekly_limit,taker would go over their weekly hour limit
+R017,decline,skill,taker lacks the skill the shift needs
+R018,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R019,decline,availability,taker is already scheduled that day
+R020,decline,rest,taker would have under 11 hours rest next to the shift
+R021,decline,weekly_limit,taker would go over their weekly hour limit
+R022,decline,rest,taker would have under 11 hours rest next to the shift
+R023,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R024,decline,weekly_limit,taker would go over their weekly hour limit
+R025,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R026,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R027,decline,skill,taker lacks the skill the shift needs
+R028,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R029,decline,availability,taker is already scheduled that day
+R030,decline,availability,taker is already scheduled that day
+R031,decline,availability,taker is already scheduled that day
+R032,decline,skill,taker lacks the skill the shift needs
+R033,approve,,"taker is free, skilled, within weekly limit and has enough rest"
+R034,decline,weekly_limit,taker would go over their weekly hour limit
+R035,decline,availability,taker is already scheduled that day
+R036,decline,rest,taker would have under 11 hours rest next to the shift
+R037,decline,rest,taker would have under 11 hours rest next to the shift
+R038,decline,skill,taker lacks the skill the shift needs
+R039,decline,weekly_limit,taker would go over their weekly hour limit
+R040,decline,weekly_limit,taker would go over their weekly hour limit

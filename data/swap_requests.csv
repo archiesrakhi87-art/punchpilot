@@ -1,0 +1,41 @@
+request_id,shift_id,requester_id,taker_id,requested_at,note,status
+R001,S0698,E041,E044,2026-11-02T00:30,Exam at college,pending
+R002,S0011,E001,E003,2026-11-14T04:00,Wedding in the family,pending
+R003,S0757,E044,E051,2026-10-30T05:30,Child's school event,pending
+R004,S0864,E049,E052,2026-11-07T06:30,Exam at college,pending
+R005,S0773,E044,E050,2026-11-20T03:30,Wedding in the family,pending
+R006,S0182,E010,E020,2026-11-02T02:00,Doctor's appointment,pending
+R007,S0503,E028,E026,2026-11-20T05:00,Family function that day,pending
+R008,S0345,E020,E008,2026-11-17T04:00,Travelling out of town,pending
+R009,S0664,E038,E028,2026-11-13T07:00,Family function that day,pending
+R010,S0868,E049,E055,2026-11-14T10:30,Child's school event,pending
+R011,S1046,E060,E045,2026-11-20T06:30,Exam at college,pending
+R012,S0504,E028,E032,2026-11-17T22:00,Family function that day,pending
+R013,S0159,E008,E020,2026-11-24T13:30,Exam at college,pending
+R014,S0733,E042,E052,2026-11-22T23:30,Doctor's appointment,pending
+R015,S0360,E021,E028,2026-11-13T08:00,Travelling out of town,pending
+R016,S0562,E031,E035,2026-11-17T05:00,Child's school event,pending
+R017,S0052,E003,E012,2026-11-15T23:00,Doctor's appointment,pending
+R018,S0112,E006,E004,2026-11-16T06:00,Travelling out of town,pending
+R019,S0113,E006,E002,2026-11-15T00:00,Child's school event,pending
+R020,S0633,E036,E028,2026-11-04T09:00,Doctor's appointment,pending
+R021,S0975,E055,E059,2026-11-05T06:30,Wedding in the family,pending
+R022,S0679,E039,E027,2026-11-14T06:00,Doctor's appointment,pending
+R023,S0777,E045,E055,2026-10-31T05:30,Travelling out of town,pending
+R024,S0767,E044,E058,2026-11-13T06:30,Travelling out of town,pending
+R025,S0133,E007,E002,2026-11-13T06:00,Doctor's appointment,pending
+R026,S0450,E026,E039,2026-10-28T01:00,Doctor's appointment,pending
+R027,S0085,E005,E010,2026-11-05T01:00,Family function that day,pending
+R028,S0604,E033,E025,2026-11-20T12:00,Wedding in the family,pending
+R029,S0535,E030,E024,2026-11-06T11:00,Child's school event,pending
+R030,S0960,E054,E045,2026-11-04T13:30,Travelling out of town,pending
+R031,S0727,E042,E050,2026-11-12T04:30,Travelling out of town,pending
+R032,S0131,E007,E012,2026-11-14T04:00,Doctor's appointment,pending
+R033,S0143,E008,E009,2026-11-01T05:30,Travelling out of town,pending
+R034,S0980,E055,E059,2026-11-17T11:30,Travelling out of town,pending
+R035,S0132,E007,E004,2026-11-13T04:00,Travelling out of town,pending
+R036,S0511,E029,E033,2026-10-31T23:00,Travelling out of town,pending
+R037,S0249,E013,E001,2026-11-10T07:30,Family function that day,pending
+R038,S0443,E025,E030,2026-11-19T13:00,Family function that day,pending
+R039,S0058,E003,E019,2026-11-20T03:00,Child's school event,pending
+R040,S0810,E046,E058,2026-11-15T02:30,Family function that day,pending
