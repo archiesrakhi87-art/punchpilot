@@ -4,14 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "shiftsense"
-version = "0.1.0"
-description = "Timesheet and shift-swap checks on synthetic workforce data (phase 1: data and rule engine)"
+version = "0.2.0"
+description = "Timesheet and shift-swap checks on synthetic workforce data, served over MCP (phase 2: wfm-mcp server)"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "faker>=20",   # makes fake names for the synthetic employees
     "pyyaml>=6",   # reads config/pay_rules.yaml
+    "mcp>=2.3,<3", # official MCP Python SDK, runs the wfm-mcp server
+    "pydantic>=2", # typed tool inputs and outputs
 ]
+
+[project.scripts]
+wfm-mcp = "shiftsense.server:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]

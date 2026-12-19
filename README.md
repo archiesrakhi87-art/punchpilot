@@ -1,9 +1,11 @@
 # ShiftSense (working name)
 
 An AI agent project for timesheet audits and shift swaps, built in phases.
-This repo is **phase 1: the data and the rule engine**. There is no AI in
-this phase on purpose: overtime, meal breaks and rest gaps are exact maths,
-so plain Python does them and later phases let a model explain and propose.
+This repo now holds **phase 1 (the data and the rule engine)** and
+**phase 2 (wfm-mcp, an MCP server over that data)**. There is still no AI
+model in the code on purpose: overtime, meal breaks and rest gaps are exact
+maths, so plain Python does them, and later phases let a model explain and
+propose.
 
 > **All data in this repo is synthetic.** It is made up by
 > `shiftsense.generate` with the Faker library. No real employer, employee
@@ -34,6 +36,39 @@ so plain Python does them and later phases let a model explain and propose.
 Current result (seed 42): **120 of 120 planted errors found, 0 false flags,
 40 of 40 swap decisions correct.**
 
+## What phase 2 adds: the wfm-mcp server
+
+`wfm-mcp` puts the data and rule engine behind five tools that any MCP
+client can call: the MCP Inspector, Claude Desktop, or the agent in phase 3.
+It is built with `MCPServer` from the official MCP Python SDK (the SDK's
+current name for FastMCP).
+
+| Tool | What it returns | Limits |
+|---|---|---|
+| `get_timesheet(employee_id, period)` | punches, planned shifts, worked and paid hours for one person in one week | one person, one week |
+| `list_exceptions(location_id, period, error_type?, limit?)` | errors the rule engine found, each with the punch ids to check it against | max 200 rows per call |
+| `get_pay_rules(location_id)` | the rule set for one site | none |
+| `check_swap(request_id)` | pass or fail for availability, skill, weekly limit and rest, plus a recommendation | read only |
+| `find_cover(shift_id, limit?)` | people who could take a shift without breaking a rule, same site first | max 5 names |
+
+How the server keeps the agent safe in this phase:
+
+- **Read only.** Every tool is marked read-only and nothing changes data.
+  The propose tools and the manager approval queue come in phase 3.
+- **Typed inputs.** Ids and periods are checked against patterns
+  (`E010`, `L1`, `2026-11-02`, `R001`, `S0001`) before a tool runs, and
+  unknown ids get an error that lists the valid values.
+- **Masked output.** Answers name people only by employee id. As a safety
+  net, every answer also passes through `masking.py`, which swaps any
+  employee name or email for the id and hides anything that looks like an
+  email or phone number. (Phase 4 adds Microsoft Presidio for free text.)
+- **Typed output.** Each tool returns a Pydantic model, so clients get an
+  output schema, and later phases can check that every claim cites a punch,
+  shift or request id the tools returned.
+
+A pay period is one week, given by the Monday it starts. The data has four:
+2026-11-02, 2026-11-09, 2026-11-16 and 2026-11-23.
+
 ## Rules (`config/pay_rules.yaml`)
 
 - Overtime after 8 hours in a day, or after 48 regular hours in a week
@@ -54,7 +89,10 @@ src/shiftsense/
   checks.py                  the six timesheet checks
   swaps.py                   the swap request checks
   audit.py                   runs the checks and scores them against the answer keys
-tests/                       pytest tests (unit cases + the 120-error test)
+  wfm_tools.py               the logic behind each MCP tool, as plain Python
+  masking.py                 hides names, emails and phone numbers in every answer
+  server.py                  the wfm-mcp server (MCP tools, typed inputs)
+tests/                       pytest tests (unit cases, the 120-error test, every MCP tool)
 .github/workflows/tests.yml  runs pytest on every push
 ```
 
@@ -76,10 +114,40 @@ macOS / Linux: the same, with `python3 -m venv .venv` and `source .venv/bin/acti
 Options: `python -m shiftsense.generate --seed 7 --out other_folder --sqlite`
 and `python -m shiftsense.audit --show-findings`.
 
+## Run the MCP server
+
+```powershell
+python -m shiftsense.server            # stdio (or just: wfm-mcp)
+python -m shiftsense.server --transport streamable-http --port 8000   # http://127.0.0.1:8000/mcp
+```
+
+**MCP Inspector** (needs Node.js), from the project folder with the venv active:
+
+```powershell
+npx @modelcontextprotocol/inspector python -m shiftsense.server
+```
+
+**Claude Desktop**: add this to `claude_desktop_config.json`, with the full
+path to the Python inside your venv, then restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "wfm-mcp": {
+      "command": "C:\\path\\to\\shiftsense\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "shiftsense.server"]
+    }
+  }
+}
+```
+
+Then ask something like "Which timesheet errors are there at L1 in the week
+of 2026-11-02?" and Claude Desktop will call `list_exceptions`.
+
 ## Next phases
 
-2. MCP server with read tools and masked output
-3. LangGraph agent with an approval step
+2. ~~MCP server with read tools and masked output~~ (done)
+3. LangGraph agent, propose tools and an approval step
 4. Guardrails
 5. Evaluation and tracing
 6. Demo and deploy
