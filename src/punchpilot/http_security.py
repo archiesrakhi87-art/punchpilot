@@ -4,7 +4,7 @@ stdio (the default, used by the agent, Claude Desktop and the Inspector) has
 no network port, so none of this applies there. Over HTTP the server:
 
   - needs a bearer token on every request (Authorization: Bearer <token>),
-    read from the SHIFTSENSE_MCP_TOKEN environment variable and compared in
+    read from the PUNCHPILOT_MCP_TOKEN environment variable and compared in
     constant time. Without a token it refuses to start, unless you pass
     --no-auth AND it only listens on this computer (127.0.0.1 / localhost).
   - listens on 127.0.0.1 unless told otherwise,
@@ -25,7 +25,7 @@ from collections import defaultdict, deque
 
 from mcp.server.transport_security import TransportSecuritySettings
 
-TOKEN_ENV_VAR = "SHIFTSENSE_MCP_TOKEN"
+TOKEN_ENV_VAR = "PUNCHPILOT_MCP_TOKEN"
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 MAX_BODY_BYTES = 256 * 1024
 MIN_TOKEN_CHARS = 24

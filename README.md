@@ -1,4 +1,4 @@
-# ShiftSense (working name)
+# PunchPilot
 
 An AI agent project for timesheet audits and shift swaps, built in phases.
 This repo now holds **phase 1 (the data and the rule engine)**,
@@ -9,10 +9,19 @@ Python does them; the model reads the results, explains them and suggests
 fixes.
 
 > **All data in this repo is synthetic.** It is made up by
-> `shiftsense.generate` with the Faker library. No real employer, employee
+> `punchpilot.generate` with the Faker library. No real employer, employee
 > or payroll data is used. Emails use `example.com` and phone numbers start
 > with `+91 00`, which no real number does. The pay rules are round demo
 > numbers, not legal advice and not any country's labour law.
+
+> **Renamed from ShiftSense.** The project's working name was ShiftSense.
+> The Python package is now `punchpilot` (was `shiftsense`), the commands
+> are `punchpilot-agent`, `punchpilot-manager` and `punchpilot-guard-demo`,
+> and the environment variables start with `PUNCHPILOT_` (was
+> `SHIFTSENSE_`): `PUNCHPILOT_MCP_TOKEN`, `PUNCHPILOT_AUDIT_KEY`,
+> `PUNCHPILOT_APPROVALS_DB` and `PUNCHPILOT_USAGE_DB`. The old names are no
+> longer read, so rename them in your `.env` or shell. The MCP server is
+> still called `wfm-mcp`.
 
 ## What phase 1 does
 
@@ -79,7 +88,7 @@ request -> plan <-> tools -> draft -> propose -> approval pause -> finish
            at most 8 calls   typed JSON   in the queue    decides
 ```
 
-`src/shiftsense/agent.py` is a LangGraph graph with named steps:
+`src/punchpilot/agent.py` is a LangGraph graph with named steps:
 
 | Step | What happens |
 |---|---|
@@ -112,7 +121,7 @@ happened, not data mistakes, so the agent reports them and suggests no fix.
   record changes.
 - wfm-mcp has **no approve tool**. Only a manager decides, in one of two
   places: the agent's approval pause in the terminal, or the manager command
-  line (`python -m shiftsense.manager`). The model has no way to reach either.
+  line (`python -m punchpilot.manager`). The model has no way to reach either.
 - Each change is decided once. The row keeps who proposed it, why, the
   before and after values, who decided, when, and their note: the audit log a
   payroll team would ask for.
@@ -133,7 +142,7 @@ The agent runs on Groq. Get a free API key at console.groq.com and set it:
 
 ```powershell
 $env:GROQ_API_KEY = "your key"          # macOS / Linux: export GROQ_API_KEY="your key"
-python -m shiftsense.agent "Audit site L1 for the week of 2026-11-02"
+python -m punchpilot.agent "Audit site L1 for the week of 2026-11-02"
 ```
 
 The agent starts wfm-mcp itself over stdio, prints its findings, then shows
@@ -149,12 +158,12 @@ approve, reject or skip it. Options:
 Review the queue as a manager:
 
 ```powershell
-python -m shiftsense.manager list                  # pending changes
-python -m shiftsense.manager show C0001            # before, after, reason, checks
-python -m shiftsense.manager approve C0001 --manager M001 --note "checked"
-python -m shiftsense.manager reject C0002 --manager M001 --note "wrong day"
-python -m shiftsense.manager list --status all     # the full audit log
-python -m shiftsense.manager verify                # check the audit log has not been tampered with
+python -m punchpilot.manager list                  # pending changes
+python -m punchpilot.manager show C0001            # before, after, reason, checks
+python -m punchpilot.manager approve C0001 --manager M001 --note "checked"
+python -m punchpilot.manager reject C0002 --manager M001 --note "wrong day"
+python -m punchpilot.manager list --status all     # the full audit log
+python -m punchpilot.manager verify                # check the audit log has not been tampered with
 ```
 
 The tests run the whole graph over the real wfm-mcp server with a scripted
@@ -185,7 +194,7 @@ Each guardrail is a small piece of plain Python with its own tests.
 | Masking | `masking.py` | Names, emails and phone numbers in what a person types are replaced (a known name becomes its employee id, a lone first or last name becomes `[name]`) before any model sees them. Server answers were already masked; the report is masked again. |
 | Notes are data | `guard_tool_result` | Free text inside a tool result (for example a swap requester's note) that reads like an instruction is withheld, and every result is wrapped in `<tool_data>` tags that the system prompt marks as data. |
 | Output check | `OutputGuard` | Each finding must match an error the rule engine found (same type, person and day) and cite punch ids that belong to it. Each fix must point at a punch a tool showed. Each swap decision must agree with `check_swap`. Sentences claiming something was approved or changed are removed. What fails is dropped before it reaches the queue, and the trace says why. |
-| Roles | `server.py`, `RolePolicy` | The server has an `agent` role (read and propose tools) and a `read_only` role (read tools only); no role has an approve tool. `--locations L1` limits every tool to those sites. Managers (made-up ids in `config/guardrails.yaml`) may only approve changes at their own sites, in the agent's pause and in `shiftsense.manager`. |
+| Roles | `server.py`, `RolePolicy` | The server has an `agent` role (read and propose tools) and a `read_only` role (read tools only); no role has an approve tool. `--locations L1` limits every tool to those sites. Managers (made-up ids in `config/guardrails.yaml`) may only approve changes at their own sites, in the agent's pause and in `punchpilot.manager`. |
 | Rate and cost limits | `limits.py`, `agent.py` | At most 8 tool calls and 60,000 model tokens per request; 5 requests per minute per user; past 200 requests a day the run is read-only: it reports findings but queues no changes. |
 | Argument errors | `server.py` | When the MCP SDK rejects a bad argument, the reply names the field and the rule, never the value that was sent (it could be a name). |
 
@@ -201,7 +210,7 @@ Guardrails that fired:
 ### See the injection test
 
 ```powershell
-python -m shiftsense.guard_demo
+python -m punchpilot.guard_demo
 ```
 
 It needs no API key. It copies the data to a temp folder and plants a note
@@ -220,7 +229,7 @@ budget, the rate limit and the daily cap.
 
 **Security.** A security pass hardened the rest: a token-locked HTTP
 transport with host checks and rate limits, value-free error replies, a
-tamper-evident audit log for approvals (`python -m shiftsense.manager verify`),
+tamper-evident audit log for approvals (`python -m punchpilot.manager verify`),
 a secret scan test and a dependency audit in CI.
 [SECURITY.md](SECURITY.md) lists every protection, the human-in-the-loop
 steps, and what is not protected yet.
@@ -247,7 +256,7 @@ config/pay_rules.yaml        the rules, in one readable file
 config/agent.yaml            the agent's model name, tool call limit and step limit
 config/guardrails.yaml       guardrail settings: request size, guard model, limits, roles
 data/                        generated CSVs (committed so reviewers can open them)
-src/shiftsense/
+src/punchpilot/
   generate.py                makes the data, plants errors, writes answer keys
   rules.py                   loads pay_rules.yaml
   data.py                    reads the CSVs
@@ -281,20 +290,20 @@ Windows (PowerShell), from the project folder:
 py -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
-python -m shiftsense.generate      # rebuild data/ (seed 42)
-python -m shiftsense.audit         # score the rule engine
+python -m punchpilot.generate      # rebuild data/ (seed 42)
+python -m punchpilot.audit         # score the rule engine
 pytest -v                          # run all tests
 ```
 
 macOS / Linux: the same, with `python3 -m venv .venv` and `source .venv/bin/activate`.
 
-Options: `python -m shiftsense.generate --seed 7 --out other_folder --sqlite`
-and `python -m shiftsense.audit --show-findings`.
+Options: `python -m punchpilot.generate --seed 7 --out other_folder --sqlite`
+and `python -m punchpilot.audit --show-findings`.
 
 ## Run the MCP server
 
 ```powershell
-python -m shiftsense.server            # stdio (or just: wfm-mcp)
+python -m punchpilot.server            # stdio (or just: wfm-mcp)
 ```
 
 Over HTTP the server needs a token, so nobody else can call its tools. Make
@@ -302,8 +311,8 @@ a long random one, set it, and start the server:
 
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(32))"
-$env:SHIFTSENSE_MCP_TOKEN = "the value it printed"     # macOS / Linux: export SHIFTSENSE_MCP_TOKEN="..."
-python -m shiftsense.server --transport streamable-http --port 8000   # http://127.0.0.1:8000/mcp
+$env:PUNCHPILOT_MCP_TOKEN = "the value it printed"     # macOS / Linux: export PUNCHPILOT_MCP_TOKEN="..."
+python -m punchpilot.server --transport streamable-http --port 8000   # http://127.0.0.1:8000/mcp
 ```
 
 Clients send the header `Authorization: Bearer <token>`. For a quick test on
@@ -314,7 +323,7 @@ checks.
 **MCP Inspector** (needs Node.js), from the project folder with the venv active:
 
 ```powershell
-npx @modelcontextprotocol/inspector python -m shiftsense.server
+npx @modelcontextprotocol/inspector python -m punchpilot.server
 ```
 
 **Claude Desktop**: add this to `claude_desktop_config.json`, with the full
@@ -324,8 +333,8 @@ path to the Python inside your venv, then restart Claude Desktop:
 {
   "mcpServers": {
     "wfm-mcp": {
-      "command": "C:\\path\\to\\shiftsense\\.venv\\Scripts\\python.exe",
-      "args": ["-m", "shiftsense.server"]
+      "command": "C:\\path\\to\\punchpilot\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "punchpilot.server"]
     }
   }
 }

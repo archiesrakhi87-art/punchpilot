@@ -15,12 +15,12 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.types import Command
 from mcp import Client
 
-from shiftsense.agent import AgentReport, build_agent
-from shiftsense.approvals import ApprovalStore
-from shiftsense.manager import main as manager_main
-from shiftsense.mcp_tools import McpToolbox
-from shiftsense.server import build_server
-from shiftsense.wfm_tools import WfmData
+from punchpilot.agent import AgentReport, build_agent
+from punchpilot.approvals import ApprovalStore
+from punchpilot.manager import main as manager_main
+from punchpilot.mcp_tools import McpToolbox
+from punchpilot.server import build_server
+from punchpilot.wfm_tools import WfmData
 
 pytestmark = pytest.mark.anyio
 
@@ -250,7 +250,7 @@ def test_report_schema_has_no_room_for_a_meal_break_fix():
 
 async def test_terminal_run_over_stdio_with_manager_review(monkeypatch, tmp_path, capsys):
     """The command-line path: wfm-mcp as a separate program over stdio, and a manager typing answers."""
-    import shiftsense.agent as agent_mod
+    import punchpilot.agent as agent_mod
 
     script = [calls(("list_exceptions", {"location_id": "L1", "period": "2026-11-02"})),
               AIMessage(content="done"), report(findings=[FINDING], corrections=[ADD_OUT])]
@@ -269,7 +269,7 @@ async def test_terminal_run_over_stdio_with_manager_review(monkeypatch, tmp_path
 
 
 async def test_terminal_run_can_leave_changes_pending(monkeypatch, tmp_path, capsys):
-    import shiftsense.agent as agent_mod
+    import punchpilot.agent as agent_mod
 
     # Phase 4: the terminal run has guardrails on, and the output guard drops a fix for a
     # punch no tool result showed. So the scripted model looks at the exceptions first.
@@ -280,5 +280,5 @@ async def test_terminal_run_can_leave_changes_pending(monkeypatch, tmp_path, cap
     db = str(tmp_path / "q.db")
     await agent_mod.run_cli(REQUEST, model_name="scripted", approvals_path=db, manager_id=None,
                             review=False, config=agent_mod.load_agent_config())
-    assert "python -m shiftsense.manager list" in capsys.readouterr().out
+    assert "python -m punchpilot.manager list" in capsys.readouterr().out
     assert ApprovalStore(db).get("C0001").status == "pending"

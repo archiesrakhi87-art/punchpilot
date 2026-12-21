@@ -1,4 +1,4 @@
-from shiftsense.rules import load_rules
+from punchpilot.rules import load_rules
 
 
 def test_every_site_has_rules():

@@ -1,8 +1,8 @@
 """The approval queue: pending until a manager decides, decided once, and kept as an audit log."""
 import pytest
 
-from shiftsense.approvals import ApprovalError, ApprovalStore
-from shiftsense.manager import main as manager_main
+from punchpilot.approvals import ApprovalError, ApprovalStore
+from punchpilot.manager import main as manager_main
 
 
 def _add(store, target="P00001", payload=None, **kw):

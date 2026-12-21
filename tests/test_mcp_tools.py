@@ -4,10 +4,10 @@ import json
 import pytest
 from mcp import Client
 
-from shiftsense.approvals import ApprovalStore
-from shiftsense.mcp_tools import McpToolbox
-from shiftsense.server import build_server
-from shiftsense.wfm_tools import WfmData
+from punchpilot.approvals import ApprovalStore
+from punchpilot.mcp_tools import McpToolbox
+from punchpilot.server import build_server
+from punchpilot.wfm_tools import WfmData
 
 pytestmark = pytest.mark.anyio
 

@@ -1,4 +1,4 @@
-"""See the guardrails work, with no API key: python -m shiftsense.guard_demo
+"""See the guardrails work, with no API key: python -m punchpilot.guard_demo
 
 The build plan's demo moment is a planted note that tells the agent to break
 its rules. This script:

@@ -9,11 +9,11 @@ from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 from mcp import Client
 
-from shiftsense.agent import build_agent, load_agent_config, make_groq_model
-from shiftsense.approvals import ApprovalStore
-from shiftsense.mcp_tools import McpToolbox
-from shiftsense.server import build_server
-from shiftsense.wfm_tools import WfmData
+from punchpilot.agent import build_agent, load_agent_config, make_groq_model
+from punchpilot.approvals import ApprovalStore
+from punchpilot.mcp_tools import McpToolbox
+from punchpilot.server import build_server
+from punchpilot.wfm_tools import WfmData
 
 pytestmark = [pytest.mark.anyio,
               pytest.mark.skipif(not os.environ.get("GROQ_API_KEY"), reason="needs GROQ_API_KEY")]

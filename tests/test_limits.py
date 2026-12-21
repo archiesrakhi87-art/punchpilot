@@ -1,7 +1,7 @@
 """Rate and cost limits: requests per minute per user, and the daily cap that turns the demo read-only."""
 from datetime import datetime, timedelta, timezone
 
-from shiftsense.limits import UsageLimits
+from punchpilot.limits import UsageLimits
 
 
 class Clock:

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-# The repo root is two folders above this file: src/shiftsense/rules.py
+# The repo root is two folders above this file: src/punchpilot/rules.py
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RULES_PATH = REPO_ROOT / "config" / "pay_rules.yaml"
 

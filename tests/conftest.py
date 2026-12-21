@@ -3,9 +3,9 @@ from datetime import date, datetime
 
 import pytest
 
-from shiftsense.data import Employee, Punch
-from shiftsense.generate import generate
-from shiftsense.rules import load_rules
+from punchpilot.data import Employee, Punch
+from punchpilot.generate import generate
+from punchpilot.rules import load_rules
 
 
 @pytest.fixture(scope="session")

@@ -4,8 +4,8 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from conftest import emp
-from shiftsense.data import ScheduledShift, SwapRequest
-from shiftsense.swaps import check_swap
+from punchpilot.data import ScheduledShift, SwapRequest
+from punchpilot.swaps import check_swap
 
 
 def shift(sid, employee_id, day, start, skill="cashier"):

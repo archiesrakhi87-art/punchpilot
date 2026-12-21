@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from shiftsense.server import build_server
+from punchpilot.server import build_server
 
 N8N_DIR = Path(__file__).resolve().parents[1] / "n8n"
 WORKFLOWS = sorted(N8N_DIR.glob("*.json"))

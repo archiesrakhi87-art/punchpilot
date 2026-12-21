@@ -1,10 +1,10 @@
 """The phase 1 goal: the rule engine finds every planted error, with no AI."""
 from collections import Counter
 
-from shiftsense.audit import score_swaps, score_timesheets
-from shiftsense.checks import ERROR_TYPES
-from shiftsense.data import DEFAULT_DATA_DIR
-from shiftsense.generate import generate
+from punchpilot.audit import score_swaps, score_timesheets
+from punchpilot.checks import ERROR_TYPES
+from punchpilot.data import DEFAULT_DATA_DIR
+from punchpilot.generate import generate
 
 
 def test_answer_key_has_120_errors_20_per_type(generated_dir):

@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "shiftsense"
+name = "punchpilot"
 version = "0.4.0"
 description = "Timesheet and shift-swap agent on synthetic workforce data: rule engine, wfm-mcp server, LangGraph agent with manager approval and guardrails (phase 4)"
 readme = "README.md"
@@ -19,10 +19,10 @@ dependencies = [
 ]
 
 [project.scripts]
-wfm-mcp = "shiftsense.server:main"
-shiftsense-agent = "shiftsense.agent:main"
-shiftsense-manager = "shiftsense.manager:main"
-shiftsense-guard-demo = "shiftsense.guard_demo:main"
+wfm-mcp = "punchpilot.server:main"
+punchpilot-agent = "punchpilot.agent:main"
+punchpilot-manager = "punchpilot.manager:main"
+punchpilot-guard-demo = "punchpilot.guard_demo:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]

@@ -1,4 +1,4 @@
-"""Read the CSV files written by shiftsense.generate into small dataclasses.
+"""Read the CSV files written by punchpilot.generate into small dataclasses.
 
 Only the standard library is used here (csv and datetime), so the rule
 engine has no heavy dependencies.

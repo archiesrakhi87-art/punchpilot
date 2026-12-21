@@ -9,11 +9,11 @@ from datetime import date, timedelta
 import pytest
 import yaml
 
-from shiftsense.checks import ERROR_TYPES, Finding
-from shiftsense.data import DEFAULT_DATA_DIR, load_answer_key
-from shiftsense.rules import DEFAULT_RULES_PATH
-from shiftsense.swaps import check_swap as engine_check_swap
-from shiftsense.wfm_tools import MAX_COVER_NAMES, ToolInputError, WfmData
+from punchpilot.checks import ERROR_TYPES, Finding
+from punchpilot.data import DEFAULT_DATA_DIR, load_answer_key
+from punchpilot.rules import DEFAULT_RULES_PATH
+from punchpilot.swaps import check_swap as engine_check_swap
+from punchpilot.wfm_tools import MAX_COVER_NAMES, ToolInputError, WfmData
 
 
 @pytest.fixture(scope="module")
@@ -156,7 +156,7 @@ def test_swap_rejects_unknown_request(wfm):
 # ---------- find_cover ----------
 
 def test_cover_candidates_all_pass_every_check(wfm):
-    from shiftsense.data import SwapRequest
+    from punchpilot.data import SwapRequest
     for shift_id in ["S0001", "S0300", "S0698", "S1000"]:
         shift = wfm.schedules[shift_id]
         result = wfm.find_cover(shift_id)

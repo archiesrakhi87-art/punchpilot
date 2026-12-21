@@ -1,4 +1,4 @@
-"""Rate and cost limits for the ShiftSense agent (phase 4).
+"""Rate and cost limits for the PunchPilot agent (phase 4).
 
 Two limits are checked before a request starts:
 
@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-USAGE_ENV_VAR = "SHIFTSENSE_USAGE_DB"
+USAGE_ENV_VAR = "PUNCHPILOT_USAGE_DB"
 
 
 @dataclass(frozen=True)

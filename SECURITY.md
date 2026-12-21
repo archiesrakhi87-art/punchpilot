@@ -1,6 +1,6 @@
 # Security
 
-ShiftSense is a personal portfolio project. **All data in this repo is
+PunchPilot is a personal portfolio project. **All data in this repo is
 synthetic**: made-up names, `example.com` emails and `+91 00` phone numbers
 that belong to no one. This page says plainly what the project protects,
 how, and what it does not protect yet. Each protection below has tests in
@@ -15,7 +15,7 @@ Nothing the agent does changes a timesheet, a schedule or pay on its own.
    decision becomes a *pending* row in the approval queue.
 2. **There is no approve tool.** Not on the MCP server, in any role, for any
    client. Approving happens only in the agent's approval pause (a person
-   types the answer) or in `python -m shiftsense.manager`.
+   types the answer) or in `python -m punchpilot.manager`.
 3. **Only a manager decides, and only for their own sites.** The id must be a
    manager id (`M` plus three digits) listed in `config/guardrails.yaml`
    with that site, and it can't be whoever proposed the change.
@@ -36,10 +36,10 @@ Nothing the agent does changes a timesheet, a schedule or pay on its own.
 | Reaching data outside a site | `--locations` limits every tool to those sites; managers are limited to their sites | `server.py`, `RolePolicy` |
 | Personal data reaching the model, logs or answers | Server answers name people only by employee id and pass through masking; names, emails and phone numbers in a request are masked before any model sees them; the report is masked again; argument errors name the field, never the value sent; a crash inside a tool returns a plain message and its details stay in the server's own log | `masking.py`, `server.py` |
 | Out-of-scope or harmful asks (salary advice, firing or discipline, personal details) | A fixed polite refusal | `InputGuard` |
-| Someone else calling the MCP server over the network | Over HTTP a bearer token is required (`SHIFTSENSE_MCP_TOKEN`, at least 24 characters, checked in constant time); without one the server refuses to start, unless `--no-auth` and it only listens on this computer. It listens on 127.0.0.1 by default | `http_security.py` |
+| Someone else calling the MCP server over the network | Over HTTP a bearer token is required (`PUNCHPILOT_MCP_TOKEN`, at least 24 characters, checked in constant time); without one the server refuses to start, unless `--no-auth` and it only listens on this computer. It listens on 127.0.0.1 by default | `http_security.py` |
 | A web page in your browser reaching a local server (DNS rebinding) | Host and Origin headers are checked; other hosts only by name (`--allowed-hosts`) | `http_security.py` |
 | Flooding and cost | Over HTTP: 120 requests a minute per client address and a 256 KB body limit. In the agent: 8 tool calls and 60,000 model tokens per request, 5 requests a minute per user, and past 200 requests a day runs are read-only | `http_security.py`, `limits.py`, `agent.py` |
-| Changing the approval record behind the code's back | Database triggers refuse deleting a change, editing what it says and changing a decision. Every proposal and decision is also appended to a hash-chained audit log; `python -m shiftsense.manager verify` recomputes the chain and compares it with the queue. Set `SHIFTSENSE_AUDIT_KEY` to make the hashes keyed | `approvals.py` |
+| Changing the approval record behind the code's back | Database triggers refuse deleting a change, editing what it says and changing a decision. Every proposal and decision is also appended to a hash-chained audit log; `python -m punchpilot.manager verify` recomputes the chain and compares it with the queue. Set `PUNCHPILOT_AUDIT_KEY` to make the hashes keyed | `approvals.py` |
 | SQL injection | Every query with outside values uses `?` placeholders; ids are checked against strict patterns before any tool runs | `approvals.py`, `limits.py`, `server.py` |
 | Secrets in the repo | Keys are read only from environment variables; `.env` files are ignored by git; a test scans every tracked file for key patterns; the git history was scanned when this page was written and had none. The MCP server is started without the Groq key | `.gitignore`, `tests/test_no_secrets.py` |
 | Known flaws in packages | `pip-audit` checks every dependency on each push (a separate CI job); CI has read-only permissions | `.github/workflows/tests.yml` |
@@ -50,7 +50,7 @@ Nothing the agent does changes a timesheet, a schedule or pay on its own.
   that manager. Real sign-in belongs with the demo page in phase 6.
 - **Local files are not encrypted.** Anyone who can open the project folder
   can read the data and the approval queue. The audit log shows edits, but
-  without `SHIFTSENSE_AUDIT_KEY` someone with the file could rebuild the
+  without `PUNCHPILOT_AUDIT_KEY` someone with the file could rebuild the
   whole chain.
 - **Plain HTTP.** The token travels unencrypted over `http://`. Keep the
   server on this computer, or put it behind HTTPS when deploying (phase 6).

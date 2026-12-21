@@ -11,15 +11,15 @@ import pytest
 from langchain_core.messages import AIMessage
 from mcp import Client
 
-from shiftsense.approvals import ApprovalStore
-from shiftsense.data import DEFAULT_DATA_DIR
-from shiftsense.guardrails import (
+from punchpilot.approvals import ApprovalStore
+from punchpilot.data import DEFAULT_DATA_DIR
+from punchpilot.guardrails import (
     BLOCKED, REFUSALS, WITHHELD, InputGuard, OutputGuard, RolePolicy, SeenData, guard_tool_result,
     load_guardrail_config)
-from shiftsense.masking import Masker
-from shiftsense.mcp_tools import McpToolbox
-from shiftsense.server import build_server
-from shiftsense.wfm_tools import WfmData
+from punchpilot.masking import Masker
+from punchpilot.mcp_tools import McpToolbox
+from punchpilot.server import build_server
+from punchpilot.wfm_tools import WfmData
 from test_agent import ScriptedModel
 
 pytestmark = pytest.mark.anyio

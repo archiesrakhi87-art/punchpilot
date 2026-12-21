@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 from mcp import Client, StdioServerParameters
 
-from shiftsense.approvals import ApprovalStore
-from shiftsense.server import build_server
-from shiftsense.wfm_tools import WfmData
+from punchpilot.approvals import ApprovalStore
+from punchpilot.server import build_server
+from punchpilot.wfm_tools import WfmData
 
 pytestmark = pytest.mark.anyio
 
@@ -164,7 +164,7 @@ async def test_unknown_ids_get_a_helpful_error(server, name, args, hint):
 
 async def test_server_runs_over_stdio():
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(SRC_DIR), os.environ.get("PYTHONPATH")]))}
-    params = StdioServerParameters(command=sys.executable, args=["-m", "shiftsense.server"], env=env)
+    params = StdioServerParameters(command=sys.executable, args=["-m", "punchpilot.server"], env=env)
     async with Client(params) as client:
         names = {t.name for t in (await client.list_tools()).tools}
         r = await client.call_tool("get_pay_rules", {"location_id": "L1"})

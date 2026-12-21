@@ -6,12 +6,12 @@ import pytest
 from mcp import Client
 from starlette.testclient import TestClient
 
-from shiftsense.approvals import ApprovalError, ApprovalStore
-from shiftsense.guardrails import WITHHELD, InputGuard, find_injection, guard_tool_result
-from shiftsense.http_security import GuardMiddleware, build_http_app
-from shiftsense.manager import main as manager_main
-from shiftsense.server import build_server
-from shiftsense.wfm_tools import WfmData
+from punchpilot.approvals import ApprovalError, ApprovalStore
+from punchpilot.guardrails import WITHHELD, InputGuard, find_injection, guard_tool_result
+from punchpilot.http_security import GuardMiddleware, build_http_app
+from punchpilot.manager import main as manager_main
+from punchpilot.server import build_server
+from punchpilot.wfm_tools import WfmData
 
 TOKEN = "t" * 40
 INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -49,7 +49,7 @@ def test_a_refused_request_does_not_echo_what_was_sent(wfm):
 
 def test_http_refuses_to_start_unsafely(wfm):
     server = build_server(wfm)
-    with pytest.raises(ValueError, match="SHIFTSENSE_MCP_TOKEN"):
+    with pytest.raises(ValueError, match="PUNCHPILOT_MCP_TOKEN"):
         build_http_app(server, host="0.0.0.0", token=None)
     with pytest.raises(ValueError, match="at least"):
         build_http_app(server, token="short")
@@ -183,12 +183,12 @@ def test_the_audit_log_is_a_chain_that_shows_edits(tmp_path):
 
 
 def test_a_keyed_audit_log_cannot_be_rebuilt_without_the_key(tmp_path, monkeypatch):
-    monkeypatch.setenv("SHIFTSENSE_AUDIT_KEY", "k" * 40)
+    monkeypatch.setenv("PUNCHPILOT_AUDIT_KEY", "k" * 40)
     path = tmp_path / "q.db"
     store = ApprovalStore(path)
     _add(store)
     assert store.verify_audit() == []
-    monkeypatch.setenv("SHIFTSENSE_AUDIT_KEY", "someone-elses-key-someone-elses")
+    monkeypatch.setenv("PUNCHPILOT_AUDIT_KEY", "someone-elses-key-someone-elses")
     assert any("was edited" in p for p in ApprovalStore(path).verify_audit())
 
 

@@ -3,12 +3,12 @@
 The agent can only add pending changes. This is where a person looks at them
 and decides, outside the agent and outside the MCP server:
 
-    python -m shiftsense.manager list                      pending changes
-    python -m shiftsense.manager list --status all         everything, with who decided
-    python -m shiftsense.manager show C0001                before, after, reason and checks
-    python -m shiftsense.manager approve C0001 --manager M001 --note "checked with the supervisor"
-    python -m shiftsense.manager reject  C0001 --manager M001 --note "employee left early that day"
-    python -m shiftsense.manager verify                    check the audit log has not been tampered with
+    python -m punchpilot.manager list                      pending changes
+    python -m punchpilot.manager list --status all         everything, with who decided
+    python -m punchpilot.manager show C0001                before, after, reason and checks
+    python -m punchpilot.manager approve C0001 --manager M001 --note "checked with the supervisor"
+    python -m punchpilot.manager reject  C0001 --manager M001 --note "employee left early that day"
+    python -m punchpilot.manager verify                    check the audit log has not been tampered with
 
 Use --db to point at another queue file. Phase 6 replaces this with the
 Manager tab of the demo page.
@@ -32,8 +32,8 @@ def _line(r: ChangeRecord) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Review the ShiftSense approval queue.")
-    ap.add_argument("--db", default=None, help="queue file (default: $SHIFTSENSE_APPROVALS_DB or data/approvals.db)")
+    ap = argparse.ArgumentParser(description="Review the PunchPilot approval queue.")
+    ap.add_argument("--db", default=None, help="queue file (default: $PUNCHPILOT_APPROVALS_DB or data/approvals.db)")
     ap.add_argument("--data", default=str(d.DEFAULT_DATA_DIR), help="folder with employees.csv (for each change's site)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     ls = sub.add_parser("list", help="list changes")

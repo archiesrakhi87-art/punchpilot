@@ -1,7 +1,7 @@
 """Make the synthetic workforce data set, plant known errors, and write an answer key.
 
-Run:  python -m shiftsense.generate            (writes to data/)
-      python -m shiftsense.generate --seed 7 --out some/folder --sqlite
+Run:  python -m punchpilot.generate            (writes to data/)
+      python -m punchpilot.generate --seed 7 --out some/folder --sqlite
 
 Everything here is made up. Names come from the Faker library, emails use
 example.com and phone numbers start with +91 00, which no real number does.
@@ -543,7 +543,7 @@ def generate(out_dir: Path = DEFAULT_DATA_DIR, seed: int = 42, sqlite: bool = Fa
         write_csv(out_dir / f"{name}.csv", rows, fields)
 
     if sqlite:  # optional: the same tables in one SQLite file
-        db = out_dir / "shiftsense.db"
+        db = out_dir / "punchpilot.db"
         db.unlink(missing_ok=True)
         con = sqlite3.connect(db)
         for name, (_rows, fields) in tables.items():
@@ -558,10 +558,10 @@ def generate(out_dir: Path = DEFAULT_DATA_DIR, seed: int = 42, sqlite: bool = Fa
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Generate the synthetic ShiftSense data set.")
+    ap = argparse.ArgumentParser(description="Generate the synthetic PunchPilot data set.")
     ap.add_argument("--out", default=str(DEFAULT_DATA_DIR), help="output folder (default: data/)")
     ap.add_argument("--seed", type=int, default=42, help="random seed (default: 42)")
-    ap.add_argument("--sqlite", action="store_true", help="also write data/shiftsense.db")
+    ap.add_argument("--sqlite", action="store_true", help="also write data/punchpilot.db")
     args = ap.parse_args()
     counts = generate(Path(args.out), args.seed, args.sqlite)
     print(f"Wrote synthetic data to {args.out} (seed {args.seed}):")

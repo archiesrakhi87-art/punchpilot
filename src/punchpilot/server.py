@@ -1,4 +1,4 @@
-"""wfm-mcp: the ShiftSense MCP server.
+"""wfm-mcp: the PunchPilot MCP server.
 
 It puts the phase 1 data and rule engine behind five read-only tools that
 any MCP client can call (the MCP Inspector, Claude Desktop, or the LangGraph
@@ -34,10 +34,10 @@ Guardrails on the server (phase 4):
   errors     when the SDK rejects bad arguments, the reply names the fields and the
              rule they broke, never the value that was sent (it could be a name).
 
-Run:  python -m shiftsense.server                          (stdio, for Claude Desktop and the Inspector)
-      SHIFTSENSE_MCP_TOKEN=<secret> python -m shiftsense.server --transport streamable-http --port 8000
+Run:  python -m punchpilot.server                          (stdio, for Claude Desktop and the Inspector)
+      PUNCHPILOT_MCP_TOKEN=<secret> python -m punchpilot.server --transport streamable-http --port 8000
       (over HTTP a bearer token is required; see http_security.py)
-      python -m shiftsense.server --role read_only --locations L1
+      python -m punchpilot.server --role read_only --locations L1
 """
 from __future__ import annotations
 
@@ -108,7 +108,7 @@ def _instructions(wfm: WfmData, role: str = "agent", sites_in_scope: frozenset[s
              "and only a manager can approve, outside this server. ") if role == "agent" else (
              "This server is read-only right now: it has the five read tools and no propose tools. ")
     return (
-        "ShiftSense workforce data server. All data is synthetic. " + tools +
+        "PunchPilot workforce data server. All data is synthetic. " + tools +
         "People appear only as employee ids such as E010; names and contact details are never returned. "
         f"Pay periods are weeks, given by their Monday: {periods}. Sites: {sites}. "
         "Use list_exceptions to find errors, get_timesheet to see the punches behind one, "
@@ -158,7 +158,7 @@ def build_server(wfm: WfmData | None = None, *, role: str = "agent",
     scope = frozenset(locations) if locations else None
     if scope is not None and not scope <= set(wfm.locations):
         raise ValueError(f"unknown locations: {', '.join(sorted(scope - set(wfm.locations)))}")
-    mcp = GuardedMCPServer(name=SERVER_NAME, title="ShiftSense workforce data", version="0.4.0",
+    mcp = GuardedMCPServer(name=SERVER_NAME, title="PunchPilot workforce data", version="0.4.0",
                            instructions=_instructions(wfm, role, scope))
 
     def run(fn, *args, tool: str | None = None, args_for_scope: dict | None = None):
@@ -251,14 +251,14 @@ def build_server(wfm: WfmData | None = None, *, role: str = "agent",
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Run the wfm-mcp server over the ShiftSense data.")
+    ap = argparse.ArgumentParser(description="Run the wfm-mcp server over the PunchPilot data.")
     ap.add_argument("--transport", choices=["stdio", "streamable-http"], default="stdio")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--data", default=str(d.DEFAULT_DATA_DIR), help="folder with the generated CSVs")
     ap.add_argument("--rules", default=str(DEFAULT_RULES_PATH), help="path to pay_rules.yaml")
     ap.add_argument("--approvals", default=None,
-                    help="approval queue file (default: $SHIFTSENSE_APPROVALS_DB or data/approvals.db)")
+                    help="approval queue file (default: $PUNCHPILOT_APPROVALS_DB or data/approvals.db)")
     ap.add_argument("--role", choices=ROLES, default="agent",
                     help="agent: read and propose tools; read_only: read tools only")
     ap.add_argument("--locations", default=None, help="limit to these sites, for example L1,L2 (default: all)")

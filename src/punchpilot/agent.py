@@ -1,4 +1,4 @@
-"""The ShiftSense agent: a LangGraph graph over the wfm-mcp tools.
+"""The PunchPilot agent: a LangGraph graph over the wfm-mcp tools.
 
     request -> input guard -> plan <-> tools -> draft -> output guard -> propose -> approval pause -> finish
                (phase 4)     (read tools only,  (JSON     (phase 4)      (pending    (a manager
@@ -20,7 +20,7 @@
 The model is passed in, so tests run the graph with a scripted model and no
 network. From the terminal it runs on Groq (see config/agent.yaml):
 
-    python -m shiftsense.agent "Audit site L1 for the week of 2026-11-02"
+    python -m punchpilot.agent "Audit site L1 for the week of 2026-11-02"
 
 Phase 4 adds the guardrails (guardrails.py, limits.py) when a Guardrails
 object is passed to build_agent; the terminal run always passes one:
@@ -116,7 +116,7 @@ class ManagerAnswer(BaseModel):
 
 # ---------------------------------------------------------------- prompts
 
-SYSTEM_PROMPT = """You are ShiftSense, an assistant that audits timesheets and reviews shift swap \
+SYSTEM_PROMPT = """You are PunchPilot, an assistant that audits timesheets and reviews shift swap \
 requests for a workforce manager. All data is synthetic.
 
 Rules:
@@ -472,7 +472,7 @@ def _server_params(approvals_path: str, role: str = "agent", locations: list[str
     src = str(Path(__file__).resolve().parents[1])
     env = {k: v for k, v in os.environ.items() if k != "GROQ_API_KEY"}  # the server needs no model key
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [src, env.get("PYTHONPATH")]))
-    args = ["-m", "shiftsense.server", "--approvals", approvals_path, "--role", role]
+    args = ["-m", "punchpilot.server", "--approvals", approvals_path, "--role", role]
     if locations:
         args += ["--locations", ",".join(locations)]
     return StdioServerParameters(command=sys.executable, args=args, env=env)
@@ -535,7 +535,7 @@ async def run_cli(request: str, *, model_name: str, approvals_path: str, manager
             if ask.get("error"):
                 print(f"  (last answer not used: {ask['error']})")
             if not review:
-                print("Left pending. Review them with: python -m shiftsense.manager list")
+                print("Left pending. Review them with: python -m punchpilot.manager list")
                 state = await graph.ainvoke(Command(resume={"manager_id": manager_id or "none", "decisions": {}}), cfg)
                 break
             who = manager_id or input("Manager id (for example M001): ").strip()
@@ -561,11 +561,11 @@ async def run_cli(request: str, *, model_name: str, approvals_path: str, manager
 
 def main(argv: list[str] | None = None) -> int:
     config = load_agent_config()
-    ap = argparse.ArgumentParser(description="Run the ShiftSense agent on one request, from the terminal.")
+    ap = argparse.ArgumentParser(description="Run the PunchPilot agent on one request, from the terminal.")
     ap.add_argument("request", help='for example "Audit site L1 for the week of 2026-11-02"')
     ap.add_argument("--model", default=config["model"], help=f"Groq model (default {config['model']})")
     ap.add_argument("--approvals", default=None,
-                    help="approval queue file (default: $SHIFTSENSE_APPROVALS_DB or data/approvals.db)")
+                    help="approval queue file (default: $PUNCHPILOT_APPROVALS_DB or data/approvals.db)")
     ap.add_argument("--manager-id", default=None, help="who is approving, for the audit log")
     ap.add_argument("--no-review", action="store_true",
                     help="leave suggested changes pending instead of asking for approval now")

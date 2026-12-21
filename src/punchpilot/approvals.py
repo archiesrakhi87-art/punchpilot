@@ -25,7 +25,7 @@ Protection (phase 4):
     table as a hash chain: each entry's hash covers the entry and the hash
     before it. verify_audit() recomputes the chain and compares it with the
     approvals table, so an edit made behind the code's back shows up. Set
-    SHIFTSENSE_AUDIT_KEY to a secret to make the hashes keyed (HMAC), so that
+    PUNCHPILOT_AUDIT_KEY to a secret to make the hashes keyed (HMAC), so that
     someone who can edit the file can't simply recompute them.
 
 The data is synthetic. Approving a change records it as applied in this
@@ -48,8 +48,8 @@ from pydantic import BaseModel
 from .rules import REPO_ROOT
 
 DEFAULT_DB_PATH = REPO_ROOT / "data" / "approvals.db"
-DB_ENV_VAR = "SHIFTSENSE_APPROVALS_DB"
-AUDIT_KEY_ENV_VAR = "SHIFTSENSE_AUDIT_KEY"
+DB_ENV_VAR = "PUNCHPILOT_APPROVALS_DB"
+AUDIT_KEY_ENV_VAR = "PUNCHPILOT_AUDIT_KEY"
 MANAGER_ID_RE = re.compile(r"^M\d{3}$")
 
 Kind = Literal["punch_correction", "swap_decision"]

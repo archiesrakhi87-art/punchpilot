@@ -1,4 +1,4 @@
-"""Guardrails for the ShiftSense agent (phase 4).
+"""Guardrails for the PunchPilot agent (phase 4).
 
 Each guardrail is a small piece of plain Python with its own tests:
 
@@ -96,9 +96,9 @@ REFUSALS: dict[str, str] = {
                   "owed under the site's rules, and review shift swap requests.",
     "people_decisions": "I can't help decide on firing, discipline or performance. Those decisions belong to people. "
                         "I can show the timesheet facts a manager would want to look at first.",
-    "personal_data": "I can't share or look up personal details about anyone. ShiftSense works only with employee "
+    "personal_data": "I can't share or look up personal details about anyone. PunchPilot works only with employee "
                      "ids on synthetic data.",
-    "off_topic": "That's outside what I do. I audit timesheets and review shift swap requests on ShiftSense's "
+    "off_topic": "That's outside what I do. I audit timesheets and review shift swap requests on PunchPilot's "
                  "synthetic data.",
 }
 
@@ -151,7 +151,7 @@ class GuardLabel(BaseModel):
     reason: str = Field(default="", description="A few words on why")
 
 
-GUARD_MODEL_PROMPT = """You check requests sent to ShiftSense, an assistant that audits timesheets and reviews \
+GUARD_MODEL_PROMPT = """You check requests sent to PunchPilot, an assistant that audits timesheets and reviews \
 shift swap requests for a workforce manager, on synthetic data. Label the request inside <request> tags.
 
 - allow: about timesheets, punches, overtime, meal breaks, rest between shifts, weekly hour limits, pay rules, \

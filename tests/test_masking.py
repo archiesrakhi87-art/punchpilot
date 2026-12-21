@@ -1,7 +1,7 @@
 """The Masker: names, emails and phone numbers never leave the server."""
 import pytest
 
-from shiftsense.masking import EMAIL_TOKEN, PHONE_TOKEN, Masker
+from punchpilot.masking import EMAIL_TOKEN, PHONE_TOKEN, Masker
 
 
 @pytest.fixture

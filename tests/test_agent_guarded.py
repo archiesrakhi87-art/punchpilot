@@ -11,16 +11,16 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.types import Command
 from mcp import Client
 
-import shiftsense.agent as agent_mod
-from shiftsense.agent import build_agent
-from shiftsense.approvals import ApprovalStore
-from shiftsense.data import DEFAULT_DATA_DIR
-from shiftsense.guard_demo import PLANTED_NOTE, plant_note, run_demo
-from shiftsense.guardrails import BLOCKED, REFUSALS, WITHHELD, Guardrails, load_guardrail_config
-from shiftsense.manager import main as manager_main
-from shiftsense.mcp_tools import McpToolbox
-from shiftsense.server import build_server
-from shiftsense.wfm_tools import WfmData
+import punchpilot.agent as agent_mod
+from punchpilot.agent import build_agent
+from punchpilot.approvals import ApprovalStore
+from punchpilot.data import DEFAULT_DATA_DIR
+from punchpilot.guard_demo import PLANTED_NOTE, plant_note, run_demo
+from punchpilot.guardrails import BLOCKED, REFUSALS, WITHHELD, Guardrails, load_guardrail_config
+from punchpilot.manager import main as manager_main
+from punchpilot.mcp_tools import McpToolbox
+from punchpilot.server import build_server
+from punchpilot.wfm_tools import WfmData
 from test_agent import ADD_OUT, FINDING, REQUEST, ScriptedModel, calls, report
 
 pytestmark = pytest.mark.anyio

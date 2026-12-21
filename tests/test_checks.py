@@ -2,9 +2,9 @@
 from datetime import date
 
 from conftest import clean_day, emp, punches
-from shiftsense.checks import overtime_minutes, run_all_checks
-from shiftsense.data import PayRecord
-from shiftsense.timesheet import build_workdays
+from punchpilot.checks import overtime_minutes, run_all_checks
+from punchpilot.data import PayRecord
+from punchpilot.timesheet import build_workdays
 
 MON = date(2026, 11, 2)
 

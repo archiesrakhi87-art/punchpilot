@@ -1,7 +1,7 @@
 """Run the rule engine on the data and score it against the answer keys.
 
-Run:  python -m shiftsense.audit                (reads data/)
-      python -m shiftsense.audit --data some/folder --show-findings
+Run:  python -m punchpilot.audit                (reads data/)
+      python -m punchpilot.audit --data some/folder --show-findings
 """
 from __future__ import annotations
 

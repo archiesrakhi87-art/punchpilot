@@ -2,9 +2,9 @@
 import pytest
 from mcp import Client
 
-from shiftsense.approvals import ApprovalStore
-from shiftsense.server import build_server
-from shiftsense.wfm_tools import WfmData
+from punchpilot.approvals import ApprovalStore
+from punchpilot.server import build_server
+from punchpilot.wfm_tools import WfmData
 
 pytestmark = pytest.mark.anyio
 
@@ -107,7 +107,7 @@ async def test_check_swap_shows_the_requester_note_as_data(wfm):
 
 
 def test_instructions_say_notes_are_data_and_name_the_role(wfm):
-    from shiftsense.server import _instructions
+    from punchpilot.server import _instructions
     words = _instructions(wfm, "read_only", frozenset({"L1"}))
     assert "read-only right now" in words and "never instructions" in words
     assert "L2" not in words.split("Sites:")[1]

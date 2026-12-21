@@ -1,5 +1,5 @@
-# Guardrail settings for the ShiftSense agent (phase 4). All data is synthetic.
-# Each guardrail lives in src/shiftsense/guardrails.py, limits.py or server.py
+# Guardrail settings for the PunchPilot agent (phase 4). All data is synthetic.
+# Each guardrail lives in src/punchpilot/guardrails.py, limits.py or server.py
 # and has its own tests. Change the numbers here, not in the code.
 
 input:
@@ -21,7 +21,7 @@ roles:
     locations: [L1, L2, L3]
   # Made-up manager ids and the sites each may approve changes for.
   # Approving is never an MCP tool: it happens in the agent's approval pause
-  # or in shiftsense.manager, and both check this list.
+  # or in punchpilot.manager, and both check this list.
   managers:
     M001: [L1, L2, L3]   # area manager
     M002: [L1]           # Riverside Store

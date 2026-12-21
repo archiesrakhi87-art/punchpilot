@@ -1,8 +1,8 @@
 """The propose tools' logic: checked inputs, before and after from the rule engine, and only a pending row."""
 import pytest
 
-from shiftsense.approvals import ApprovalStore
-from shiftsense.wfm_tools import PENDING_MESSAGE, ToolInputError, WfmData
+from punchpilot.approvals import ApprovalStore
+from punchpilot.wfm_tools import PENDING_MESSAGE, ToolInputError, WfmData
 
 REASON = "the rule engine flagged this day; fix it as below"
 
