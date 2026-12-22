@@ -335,6 +335,10 @@ Audit log problems:      0
    `read:jira-work`, and a write token with `read:jira-work` and
    `write:jira-work`. Put them, your site address and your Atlassian email
    in `.env` (see `.env.example`). Nothing else needs the write token.
+   The commands read `.env` from the folder you run them in, or from the
+   project folder, by themselves; a value already set in your shell wins.
+   On Windows, check with `dir /a` that the file is `.env` and not
+   `.env.txt`, which File Explorer can hide.
 2. Scoped tokens only work through Atlassian's API gateway,
    `https://api.atlassian.com/ex/jira/<cloud id>`, not the site address.
    Run `python -m punchpilot.ticket_agent cloud-id` (it reads
@@ -349,6 +353,10 @@ Audit log problems:      0
    tickets with the `wfm` label and asks you, as a manager, to decide.
    Without `--review` the answers stay pending: decide them with
    `punchpilot-manager`, then run `python -m punchpilot.ticket_agent apply`.
+   A confirmed ticket usually has two changes: the fix (for example
+   `C0001`, a punch correction) and the answer that rests on it (`C0002`,
+   the ticket update). Approve the fix first; the answer can't be approved
+   before it. Rejecting an answer only adds a `needs-human` label.
 
 ## Rules (`config/pay_rules.yaml`)
 
@@ -387,6 +395,7 @@ src/punchpilot/
   tickets.py                 reads a ticket's labels and checks it: the four verdicts and the fix
   ticket_data.py             makes the 40 synthetic Jira tickets and their answer key
   jira.py                    Jira readers (REST, Rovo MCP), the writer, a fake Jira, the webhook check
+  envfile.py                 reads .env into the environment for the commands
   ticket_agent.py            the ticket graph, its approval pause and write-back; eval, sweep, apply, seed
 Dockerfile                   one image for the server, the agent and the command lines
 docker-compose.yml           wfm-mcp and n8n together, plus run-once agent and jira services

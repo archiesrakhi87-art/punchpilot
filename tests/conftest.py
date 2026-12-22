@@ -1,4 +1,8 @@
 """Shared test helpers."""
+import os
+
+# The CLIs read a .env file; tests must never pick up real values from one.
+os.environ["PUNCHPILOT_NO_DOTENV"] = "1"
 from datetime import date, datetime
 
 import pytest

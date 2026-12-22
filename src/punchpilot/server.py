@@ -60,6 +60,7 @@ from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field, ValidationError
 
+from .envfile import load_env_file
 from . import data as d
 from .approvals import ApprovalStore
 from .http_security import TOKEN_ENV_VAR, build_http_app
@@ -282,6 +283,7 @@ def build_server(wfm: WfmData | None = None, *, role: str = "agent",
 
 
 def main() -> None:
+    load_env_file()
     ap = argparse.ArgumentParser(description="Run the wfm-mcp server over the PunchPilot data.")
     ap.add_argument("--transport", choices=["stdio", "streamable-http"], default="stdio")
     ap.add_argument("--host", default="127.0.0.1")

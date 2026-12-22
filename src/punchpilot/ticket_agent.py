@@ -54,6 +54,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from pydantic import BaseModel, Field, ValidationError
 
+from .envfile import load_env_file
 from .agent import ManagerAnswer
 from .approvals import ApprovalError, ApprovalStore, ChangeRecord, change_site
 from .guardrails import GuardEvent, Guardrails
@@ -454,12 +455,16 @@ async def _run_cli(args, cfg) -> int:
         if writer is None:
             print("Set PUNCHPILOT_JIRA_WRITE_TOKEN to write approved answers to Jira.")
             return 2
-        n = 0
+        written = skipped = 0
         for rec in store.list():
             if rec.kind == "ticket_update" and rec.status != "pending" and not store.external_writes(rec.change_id):
-                print(write_back(store, writer, rec, resolved))
-                n += 1
-        print(f"{n} ticket update(s) written.")
+                result = write_back(store, writer, rec, resolved)
+                print(result)
+                if "skipped" in result:
+                    skipped += 1
+                else:
+                    written += 1
+        print(f"{written} ticket update(s) written to Jira, {skipped} skipped.")
         return 0
 
     gconf = load_guardrail_config()
@@ -501,6 +506,7 @@ async def _run_cli(args, cfg) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_env_file()
     cfg = load_jira_config()
     ap = argparse.ArgumentParser(description="PunchPilot for Jira tickets: check, sweep, apply, eval, seed, cloud-id.")
     ap.add_argument("--approvals", default=None, help="approval queue file (default: data/approvals.db)")

@@ -60,6 +60,7 @@ from langgraph.graph.message import add_messages
 from langgraph.types import Command, interrupt
 from pydantic import BaseModel, Field, ValidationError
 
+from .envfile import load_env_file
 from .approvals import ApprovalError, ApprovalStore, change_site, default_db_path
 from .guardrails import GuardEvent, Guardrails, SeenData, guard_tool_result, load_guardrail_config
 from .limits import UsageLimits
@@ -560,6 +561,7 @@ async def run_cli(request: str, *, model_name: str, approvals_path: str, manager
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_env_file()
     config = load_agent_config()
     ap = argparse.ArgumentParser(description="Run the PunchPilot agent on one request, from the terminal.")
     ap.add_argument("request", help='for example "Audit site L1 for the week of 2026-11-02"')

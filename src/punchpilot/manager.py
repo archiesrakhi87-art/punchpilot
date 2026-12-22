@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 
+from .envfile import load_env_file
 from . import data as d
 from .approvals import ApprovalError, ApprovalStore, ChangeRecord, change_site
 from .guardrails import RolePolicy, load_guardrail_config
@@ -32,6 +33,7 @@ def _line(r: ChangeRecord) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_env_file()
     ap = argparse.ArgumentParser(description="Review the PunchPilot approval queue.")
     ap.add_argument("--db", default=None, help="queue file (default: $PUNCHPILOT_APPROVALS_DB or data/approvals.db)")
     ap.add_argument("--data", default=str(d.DEFAULT_DATA_DIR), help="folder with employees.csv (for each change's site)")
@@ -70,6 +72,13 @@ def main(argv: list[str] | None = None) -> int:
             problem = policy.manager_problem(args.manager, change_site(store.get(args.change_id), sites))
             if problem:
                 raise ApprovalError(problem)
+            current = store.get(args.change_id)
+            if args.cmd == "approve" and current.kind == "ticket_update":
+                for cid in current.payload.get("linked_change_ids", []):
+                    status = store.get(cid).status
+                    if status != "approved":
+                        raise ApprovalError(f"{args.change_id} answers {current.target_id} with a fix that is "
+                                            f"{status}: decide {cid} first")
             r = store.decide(args.change_id, args.cmd, args.manager, args.note)
             print(_line(r))
     except ApprovalError as e:
