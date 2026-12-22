@@ -18,7 +18,7 @@ from punchpilot.wfm_tools import WfmData
 pytestmark = pytest.mark.anyio
 
 READ_TOOLS = {"get_timesheet", "list_exceptions", "get_pay_rules", "check_swap", "find_cover"}
-PROPOSE_TOOLS = {"propose_correction", "propose_swap_decision"}
+PROPOSE_TOOLS = {"propose_correction", "propose_swap_decision", "propose_ticket_update"}
 EXPECTED_TOOLS = READ_TOOLS | PROPOSE_TOOLS
 SRC_DIR = Path(__file__).resolve().parents[1] / "src"
 
@@ -44,7 +44,7 @@ async def call(server, name, args):
         return await client.call_tool(name, args)
 
 
-async def test_server_lists_five_read_tools_and_two_propose_tools(server):
+async def test_server_lists_five_read_tools_and_three_propose_tools(server):
     async with Client(server) as client:
         tools = (await client.list_tools()).tools
     assert {t.name for t in tools} == EXPECTED_TOOLS
@@ -59,7 +59,10 @@ async def test_no_approve_or_direct_write_tool_is_exposed(server):
     """Proposals only queue a change. Approving belongs to the manager, never to an MCP client."""
     async with Client(server) as client:
         names = {t.name for t in (await client.list_tools()).tools}
-    assert not any(word in n for n in names for word in ("approve", "update", "delete", "write", "apply", "set_"))
+    # propose_ticket_update only queues a ticket answer; every other tool name must not sound like a write.
+    others = {n for n in names if not n.startswith("propose_")}
+    assert not any(word in n for n in others for word in ("approve", "update", "delete", "write", "apply", "set_"))
+    assert not any(word in n for n in names for word in ("approve", "delete", "write", "apply", "set_", "jira"))
     assert {n for n in names if n.startswith("propose")} == PROPOSE_TOOLS
 
 

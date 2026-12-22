@@ -15,11 +15,14 @@ The read tools change nothing. The two propose tools (phase 3) only add a
 *pending* row to the manager's approval queue (approvals.py); they never
 change a punch, a schedule or pay. Before a proposal is queued, the rule
 engine works out the before and after values, so the manager sees whether
-the fix really clears the error. All data is synthetic.
+the fix really clears the error. Phase 5 adds propose_ticket_update, which
+queues an answer to a Jira ticket the same way; this module never talks to
+Jira. All data is synthetic.
 """
 from __future__ import annotations
 
 import csv
+import hashlib
 import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
@@ -31,6 +34,7 @@ from pydantic import BaseModel
 
 from . import data as d
 from .approvals import ApprovalStore, ChangeRecord
+from .guardrails import find_injection
 from .checks import ERROR_TYPES, Finding, check_overlapping_punches, overtime_minutes, run_all_checks
 from .masking import Masker
 from .rules import DEFAULT_RULES_PATH, load_rules
@@ -50,6 +54,13 @@ PUNCH_TYPES = ("IN", "MEAL_START", "MEAL_END", "OUT")
 MIN_REASON_CHARS = 10
 MAX_REASON_CHARS = 500
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+# Phase 5: what a Jira ticket update may say and do.
+TICKET_KEY_RE = re.compile(r"^[A-Z][A-Z0-9]{1,9}-\d{1,7}$")
+TICKET_VERDICTS = ("confirmed", "not_found", "different_problem", "needs_person")
+TICKET_RESOLUTIONS = ("resolve", "leave_open")
+TICKET_LABELS = ("punchpilot-checked", "needs-human")
+MAX_REPLY_CHARS = 1500
 
 
 class ToolInputError(ValueError):
@@ -296,6 +307,9 @@ class WfmData:
             r = self.swaps.get(args.get("request_id"))
             s = self.schedules.get(r.shift_id) if r else None
             return s.location_id if s else None
+        if tool == "propose_ticket_update":
+            e = self.employees.get(args.get("employee_id") or "")
+            return e.home_location_id if e else args.get("site")
         if tool == "find_cover":
             s = self.schedules.get(args.get("shift_id"))
             return s.location_id if s else None
@@ -625,6 +639,71 @@ class WfmData:
         return self._queue(kind="swap_decision", target_id=request_id, employee_id=check.requester_id,
                            error_type=None, change=change, before=before, after=after, checks=checks,
                            reason=reason, run_id=run_id)
+
+    def propose_ticket_update(self, ticket_key: str, verdict: str, reply: str, resolution: str,
+                              add_labels: list[str], linked_change_ids: list[str] | None = None,
+                              employee_id: str | None = None, site: str | None = None,
+                              run_id: str | None = None) -> ProposalResult:
+        """Queue a Jira ticket update (comment, status, labels) for a manager (phase 5).
+
+        Nothing is written to Jira here: this server has no Jira access at all.
+        Once a manager approves the row, ticket_agent.py posts it.
+        """
+        if not TICKET_KEY_RE.match(ticket_key or ""):
+            raise ToolInputError("ticket_key must look like WFM-12 (project key, dash, number)")
+        if verdict not in TICKET_VERDICTS:
+            raise ToolInputError(f"verdict must be one of {', '.join(TICKET_VERDICTS)}")
+        if resolution not in TICKET_RESOLUTIONS:
+            raise ToolInputError(f"resolution must be one of {', '.join(TICKET_RESOLUTIONS)}")
+        labels = sorted(set(add_labels or []))
+        bad = [x for x in labels if x not in TICKET_LABELS]
+        if bad:
+            raise ToolInputError(f"labels may only be {', '.join(TICKET_LABELS)}")
+        if verdict == "needs_person" and (resolution != "leave_open" or "needs-human" not in labels):
+            raise ToolInputError("a needs_person ticket stays open and gets the needs-human label")
+
+        emp = self.employees.get(employee_id) if employee_id else None
+        if employee_id and emp is None:
+            raise ToolInputError(f"unknown employee {employee_id!r}")
+        if site is not None:
+            self._location(site)
+        if emp is not None and site is not None and emp.home_location_id != site:
+            raise ToolInputError(f"{employee_id} works at {emp.home_location_id}, not {site}")
+        if emp is None and site is None:
+            raise ToolInputError("give the employee_id, or the site when the ticket names no valid employee")
+        site = emp.home_location_id if emp else site
+
+        reply = self.masker.mask_text((reply or "").strip())
+        if len(reply) > MAX_REPLY_CHARS:
+            raise ToolInputError(f"reply must be at most {MAX_REPLY_CHARS} characters")
+        if not reply and verdict != "needs_person":
+            raise ToolInputError("a reply is needed unless the ticket goes to a person")
+        if reply and find_injection(reply):
+            raise ToolInputError("the reply reads like an instruction; write it in plain words for the employee")
+        linked = []
+        for cid in sorted(set(linked_change_ids or [])):
+            try:
+                rec = self.approvals.get(cid)
+            except Exception:
+                raise ToolInputError(f"unknown change {cid!r}") from None
+            if rec.kind == "ticket_update":
+                raise ToolInputError(f"{cid} is a ticket update; link timesheet or swap changes only")
+            if rec.status == "rejected":
+                raise ToolInputError(f"{cid} was rejected, so the ticket can't rest on it")
+            if emp is None or rec.employee_id != emp.employee_id:
+                raise ToolInputError(f"{cid} is about {rec.employee_id}, not the ticket's employee")
+            linked.append({"change_id": cid, "status": rec.status})
+
+        change = {"ticket_key": ticket_key, "verdict": verdict, "reply": reply, "resolution": resolution,
+                  "add_labels": labels, "linked_change_ids": [x["change_id"] for x in linked], "site": site}
+        before = {"ticket": ticket_key, "jira_written": False}
+        after = {"ticket": ticket_key, "comment_chars": len(reply), "resolution": resolution, "add_labels": labels}
+        checks = {"reply_sha256": hashlib.sha256(reply.encode()).hexdigest(), "linked_changes": linked,
+                  "needs_linked_approval": bool(linked)}
+        return self._queue(kind="ticket_update", target_id=ticket_key, employee_id=emp.employee_id if emp else "",
+                           error_type=None, change=change, before=before, after=after, checks=checks,
+                           reason=f"Answer to Jira ticket {ticket_key}: {verdict.replace('_', ' ')}",
+                           run_id=run_id)
 
     # ---------- masking ----------
 

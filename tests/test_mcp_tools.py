@@ -25,7 +25,7 @@ def server():
 async def test_toolbox_sorts_read_and_propose_tools(server):
     async with Client(server) as client:
         box = await McpToolbox.load(client)
-    assert len(box.tools) == 7
+    assert len(box.tools) == 8
     assert box.read_only_names == {"get_timesheet", "list_exceptions", "get_pay_rules", "check_swap", "find_cover"}
 
 

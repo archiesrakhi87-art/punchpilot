@@ -60,7 +60,7 @@ from langgraph.graph.message import add_messages
 from langgraph.types import Command, interrupt
 from pydantic import BaseModel, Field, ValidationError
 
-from .approvals import ApprovalError, ApprovalStore, default_db_path
+from .approvals import ApprovalError, ApprovalStore, change_site, default_db_path
 from .guardrails import GuardEvent, Guardrails, SeenData, guard_tool_result, load_guardrail_config
 from .limits import UsageLimits
 from .mcp_tools import McpToolbox
@@ -365,7 +365,7 @@ def build_agent(model: BaseChatModel, toolbox: McpToolbox, store: ApprovalStore,
         for cid, decision in answer.decisions.items():
             if g_ is not None:
                 current = store.get(cid)
-                problem = g_.roles.manager_problem(answer.manager_id, g_.employee_sites.get(current.employee_id))
+                problem = g_.roles.manager_problem(answer.manager_id, change_site(current, g_.employee_sites))
                 if problem:
                     decisions.append({"change_id": cid, "status": current.status, "decided_by": current.decided_by,
                                       "note": f"not decided: {problem}"})

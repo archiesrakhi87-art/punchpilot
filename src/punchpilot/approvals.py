@@ -28,6 +28,12 @@ Protection (phase 4):
     PUNCHPILOT_AUDIT_KEY to a secret to make the hashes keyed (HMAC), so that
     someone who can edit the file can't simply recompute them.
 
+Phase 5 adds a third kind of change, ticket_update: a comment, status move
+and labels for one Jira ticket. Approving one lets ticket_agent.py write it to
+Jira; that write is then logged here too (record_external_write), with the
+ticket key, the manager's id and a hash of the posted text, as one more link
+in the same hash chain.
+
 The data is synthetic. Approving a change records it as applied in this
 ledger; the generated CSVs are never rewritten, so the answer keys stay valid.
 """
@@ -52,7 +58,7 @@ DB_ENV_VAR = "PUNCHPILOT_APPROVALS_DB"
 AUDIT_KEY_ENV_VAR = "PUNCHPILOT_AUDIT_KEY"
 MANAGER_ID_RE = re.compile(r"^M\d{3}$")
 
-Kind = Literal["punch_correction", "swap_decision"]
+Kind = Literal["punch_correction", "swap_decision", "ticket_update"]
 Status = Literal["pending", "approved", "rejected"]
 Decision = Literal["approve", "reject"]
 
@@ -114,6 +120,8 @@ BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
 """
 
 GENESIS_HASH = "0" * 64
+STATE_EVENTS = ("proposed", "approved", "rejected")  # entries that hold a change's full state
+EXTERNAL_WRITE_EVENT = "external_write"              # a write to another system after a decision
 
 
 class ApprovalError(ValueError):
@@ -138,6 +146,15 @@ class ChangeRecord(BaseModel):
     decided_by: str | None
     decided_at: str | None
     decision_note: str | None
+
+
+def change_site(rec: "ChangeRecord", employee_sites: dict[str, str]) -> str | None:
+    """The site a change belongs to, for the manager check: the employee's home site, or for
+    a ticket update that names no valid employee, the site the ticket's own field gives."""
+    site = employee_sites.get(rec.employee_id)
+    if site is None and rec.kind == "ticket_update":
+        site = rec.payload.get("site")
+    return site
 
 
 def default_db_path() -> Path:
@@ -206,7 +223,13 @@ class ApprovalStore:
             if not hmac.compare_digest(r["hash"], self._digest(r["prev_hash"], entry)):
                 problems.append(f"audit entry {r['seq']} ({r['change_id']} {r['event']}) was edited")
             prev = r["hash"]
-            last_state[r["change_id"]] = r["data"]
+            if r["event"] in STATE_EVENTS:
+                last_state[r["change_id"]] = r["data"]
+            elif r["event"] == EXTERNAL_WRITE_EVENT:
+                state = json.loads(last_state.get(r["change_id"], "{}"))
+                if state.get("status") != "approved" and not json.loads(r["data"]).get("after_rejection"):
+                    problems.append(f"audit entry {r['seq']} writes {r['change_id']} to another system "
+                                    "without an approval or rejection before it")
         for row in self._db.execute("SELECT * FROM approvals ORDER BY change_id"):
             rec = self._record(row)
             want = last_state.get(rec.change_id)
@@ -218,6 +241,36 @@ class ApprovalStore:
         for cid in sorted(set(last_state) - {r[0] for r in self._db.execute("SELECT change_id FROM approvals")}):
             problems.append(f"{cid} is in the audit log but missing from the queue")
         return problems
+
+    def record_external_write(self, change_id: str, actor: str, detail: dict[str, Any]) -> dict[str, Any]:
+        """Log a write to another system (Jira) that a decided change allowed.
+
+        Refused unless the change is decided. detail holds what was written, for
+        example the ticket key and a hash of the comment, never the text itself.
+        """
+        rec = self.get(change_id)
+        if rec.status == "pending":
+            raise ApprovalError(f"{change_id} is still pending, so nothing may be written for it")
+        if self.external_writes(change_id):
+            raise ApprovalError(f"{change_id} was already written once")
+        body = {**detail, "decision": rec.status, "decided_by": rec.decided_by,
+                "after_rejection": rec.status == "rejected"}
+        data = json.dumps(body, sort_keys=True, separators=(",", ":"))
+        with self._db:
+            row = self._db.execute("SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1").fetchone()
+            prev = row[0] if row else GENESIS_HASH
+            at = _now()
+            entry = {"change_id": change_id, "event": EXTERNAL_WRITE_EVENT, "actor": actor, "at": at, "data": data}
+            self._db.execute("INSERT INTO audit_log (change_id, event, actor, at, data, prev_hash, hash)"
+                             " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                             (change_id, EXTERNAL_WRITE_EVENT, actor, at, data, prev, self._digest(prev, entry)))
+        return body
+
+    def external_writes(self, change_id: str) -> list[dict[str, Any]]:
+        """The logged writes to other systems for one change (at most one)."""
+        return [json.loads(r[0]) for r in self._db.execute(
+            "SELECT data FROM audit_log WHERE change_id = ? AND event = ? ORDER BY seq",
+            (change_id, EXTERNAL_WRITE_EVENT))]
 
     # ---------- reading ----------
 

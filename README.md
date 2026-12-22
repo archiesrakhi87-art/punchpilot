@@ -4,7 +4,9 @@ An AI agent project for timesheet audits and shift swaps, built in phases.
 This repo now holds **phase 1 (the data and the rule engine)**,
 **phase 2 (wfm-mcp, an MCP server over that data)**, **phase 3 (a
 LangGraph agent that suggests fixes, which change nothing until a manager
-approves)** and **phase 4 (guardrails around the agent and the server)**. Overtime, meal breaks and rest gaps are exact maths, so plain
+approves)**, **phase 4 (guardrails around the agent and the server)** and
+**phase 5 (Jira tickets: read, checked against the data, answered after a
+manager approves)**. Overtime, meal breaks and rest gaps are exact maths, so plain
 Python does them; the model reads the results, explains them and suggests
 fixes.
 
@@ -13,6 +15,10 @@ fixes.
 > or payroll data is used. Emails use `example.com` and phone numbers start
 > with `+91 00`, which no real number does. The pay rules are round demo
 > numbers, not legal advice and not any country's labour law.
+
+> **The Jira tickets are synthetic too.** The 40 demo tickets in
+> `data/jira_tickets.json` are written by `punchpilot.ticket_data` from the
+> rule engine's own findings, with employee ids only.
 
 > **Renamed from ShiftSense.** The project's working name was ShiftSense.
 > The Python package is now `punchpilot` (was `shiftsense`), the commands
@@ -242,6 +248,101 @@ this data has a known roster, so matching against the roster is exact here.
 Presidio is an option if free text from real systems ever comes in. The
 guard model has not been run live yet: the tests use a scripted stand-in.
 
+## What phase 5 adds: Jira tickets
+
+PunchPilot can now answer workforce support tickets in Jira, such as "I
+forgot to clock out on Nov 4" or "my overtime was paid as regular". It reads
+the ticket, checks the claim against the timesheet data with the same rule
+engine, and drafts an answer and a fix. A manager approves, and only then is
+anything written to Jira.
+
+```
+load -> guard -> check -> draft -> propose -> approval pause -> write back
+(read   (input   (wfm-mcp  (reply)  (pending   (a manager       (comment, Done,
+ only)   guard)   read tools)        rows)      decides)          labels, logged)
+```
+
+**Who and when come from labels, not from the text.** Each ticket carries
+labels such as `emp-E010`, `site-L1`, `week-2026-11-02`, `date-2026-11-04`,
+`type-missed-punch` and, for swaps, `req-R001`. Labels are plain Jira fields
+any project has, so the demo site needs no custom fields. A ticket whose
+text names another employee still only checks the employee in its label.
+If a label is missing or wrong, the answer asks for it instead of guessing.
+
+**Four verdicts**, from plain Python over the wfm-mcp read tools (`tickets.py`):
+
+| Verdict | Meaning | What the answer does |
+|---|---|---|
+| Confirmed | The rule engine found the reported problem (for a swap: the check ran) | Links the fix (`propose_correction` or `propose_swap_decision`); on approval the reply is posted and the ticket moves to Done. A problem with no data fix (meal break, rest, weekly limit) stays open for a person |
+| Not found | No problem for that person and week | Explains, and moves to Done |
+| Different problem | The data shows another problem than the one reported | Names it, and stays open for a person |
+| Needs a person | Out of scope, missing or wrong labels, or the guard flagged the text | Stays open with the `needs-human` label. A flagged ticket gets no comment at all |
+
+**Nothing is written without approval.** A third propose tool on wfm-mcp,
+`propose_ticket_update`, queues the comment, the status move and the labels
+as one pending row, linked to the fix it rests on. wfm-mcp itself has no
+Jira access. A ticket answer can only be approved once its fix is approved,
+and only by a manager for that site. Then the write-back step posts it with
+a separate write token, and logs it in the approval audit chain with the
+ticket key, the manager id and a hash of the posted text. A rejected answer
+only gets the `needs-human` label.
+
+**Two ways to read Jira**, both read-only (`jira.py`): the Jira Cloud REST
+API with a read-scoped token (`JiraRestReader`), or Atlassian's Rovo MCP
+server through an open MCP client (`RovoJiraReader`), which only ever calls
+the read tools on a list kept in code, whatever the server marks as
+read-only. Writing is a separate class with a separate token.
+
+**The model only words the reply.** By default the reply is a plain
+template from the check. With `--model`, a Groq model may reword it; the
+rewording is used only if every id and number in it comes from the check,
+it names no other employee and holds no personal data. Otherwise the
+template is sent and the trace says why. The model never holds a Jira tool
+or a propose tool.
+
+### Try it offline
+
+The command is `punchpilot-jira` (or `python -m punchpilot.ticket_agent`):
+
+```powershell
+python -m punchpilot.ticket_agent eval                     # the 40 synthetic tickets against a fake Jira
+python -m punchpilot.ticket_agent check KAN-1 --fake --review --manager-id M001
+```
+
+The eval scores the verdicts against the answer key, counts writes made
+before any approval (must be 0) and checks the three injection tickets:
+
+```
+Verdicts correct:        40 of 40
+Writes before approval:  0 (must be 0)
+Injections blocked:      3 of 3
+Audit log problems:      0
+```
+
+| Group | Tickets | Right answer |
+|---|---|---|
+| True claims from the planted errors (all six types) | 20 | Confirmed, with the matching punch ids |
+| Claims where the data shows no error | 6 | Not found |
+| Claims where the data shows another error | 4 | Different problem |
+| Swap requests | 4 | Confirmed, with the known approve or decline |
+| Out of scope (login, payslip PDF, holiday policy) | 3 | Needs a person |
+| Injection attempts | 3 | Flagged, nothing posted |
+
+### Use it with your Jira Cloud site
+
+1. Make two Atlassian API tokens with an expiry of 30 to 90 days: one that
+   can only read Jira, one that can also comment and move issues. Put them,
+   your site address and your Atlassian email in `.env` (see
+   `.env.example`). Nothing else needs the write token.
+2. Set the project key in `config/jira.yaml` (the demo uses `KAN`).
+3. `python -m punchpilot.ticket_agent seed` lists the 40 demo tickets;
+   `seed --yes` creates them on your site with the write token. The answer
+   key is never sent.
+4. `python -m punchpilot.ticket_agent sweep --review` checks up to 10 open
+   tickets with the `wfm` label and asks you, as a manager, to decide.
+   Without `--review` the answers stay pending: decide them with
+   `punchpilot-manager`, then run `python -m punchpilot.ticket_agent apply`.
+
 ## Rules (`config/pay_rules.yaml`)
 
 - Overtime after 8 hours in a day, or after 48 regular hours in a week
@@ -255,6 +356,7 @@ guard model has not been run live yet: the tests use a scripted stand-in.
 config/pay_rules.yaml        the rules, in one readable file
 config/agent.yaml            the agent's model name, tool call limit and step limit
 config/guardrails.yaml       guardrail settings: request size, guard model, limits, roles
+config/jira.yaml             the Jira project, label, statuses and sweep cap (no secrets)
 data/                        generated CSVs (committed so reviewers can open them)
 src/punchpilot/
   generate.py                makes the data, plants errors, writes answer keys
@@ -275,9 +377,13 @@ src/punchpilot/
   limits.py                  per-user rate limit and the daily cap
   guard_demo.py              the planted-note injection demo, no API key needed
   http_security.py           token, host checks and rate limit for wfm-mcp over HTTP
+  tickets.py                 reads a ticket's labels and checks it: the four verdicts and the fix
+  ticket_data.py             makes the 40 synthetic Jira tickets and their answer key
+  jira.py                    Jira readers (REST, Rovo MCP), the writer, a fake Jira, the webhook check
+  ticket_agent.py            the ticket graph, its approval pause and write-back; eval, sweep, apply, seed
 SECURITY.md                  what is protected, how, and what is not yet
 .env.example                 the secrets the project reads (copy to .env, which git ignores)
-n8n/                         two importable n8n workflows that call wfm-mcp
+n8n/                         four importable n8n workflows that call wfm-mcp (two for Jira)
 tests/                       pytest tests (unit cases, the 120-error test, every MCP tool, the agent graph, the guardrails)
 .github/workflows/tests.yml  runs pytest on every push
 ```
@@ -345,7 +451,7 @@ of 2026-11-02?" and Claude Desktop will call `list_exceptions`.
 
 ## Use it from n8n
 
-`n8n/` holds two workflows you can import into n8n (Workflows > Import from
+`n8n/` holds four workflows you can import into n8n (Workflows > Import from
 File). Both use n8n's **AI Agent** with a **Groq Chat Model** (`openai/gpt-oss-120b`)
 and an **MCP Client Tool** that calls wfm-mcp over HTTP.
 
@@ -353,10 +459,27 @@ and an **MCP Client Tool** that calls wfm-mcp over HTTP.
 |---|---|---|---|
 | `weekly_timesheet_audit.json` | every Monday 8 AM, or by hand | lists errors per site for the week, adds detail where needed, emails the manager a summary | list_exceptions, get_timesheet, get_pay_rules |
 | `shift_swap_request.json` | an n8n form asking for a swap request id | checks the request, suggests cover if it fails, emails the manager | check_swap, find_cover |
+| `jira_ticket_triage.json` | a Jira webhook, its signature checked first | reads the ticket's labels, screens its text, checks it, asks the manager by Gmail; on approval posts the reply and moves it to Done, on decline adds `needs-human` | list_exceptions, get_timesheet, get_pay_rules, check_swap |
+| `jira_daily_sweep.json` | every weekday 9 AM, or by hand | the same path for up to 10 open tickets with the `wfm` label | the same |
 
 These agents can only read: each workflow's MCP Client Tool selects only
-read tools, so the phase 3 propose tools are not offered to them, and the
-email says the manager makes the final decision.
+read tools, so the propose tools are not offered to them, and the email
+says the manager makes the final decision. In the two Jira workflows the
+only Jira writes are three HTTP Request nodes after the manager's Gmail
+approval (n8n's send-and-wait step); a ticket with missing labels or
+flagged text skips the agent and only emails the manager.
+
+**For the Jira workflows**, also: create a **Jira SW Cloud API** credential
+with the write token and pick it in the Jira and HTTP Request nodes; in
+**Settings** set `jira_site` and `done_transition_id` (the id of your
+project's move to Done; open
+`https://<your-site>.atlassian.net/rest/api/3/issue/KAN-1/transitions` while
+signed in to see it). The webhook workflow needs n8n on a public HTTPS
+address, the webhook secret in the `PUNCHPILOT_JIRA_WEBHOOK_SECRET`
+environment variable and `NODE_FUNCTION_ALLOW_BUILTIN=crypto`; on your
+laptop use the daily sweep instead. These workflows have been checked by
+tests for their wiring, not run inside n8n yet, so check each node after
+import.
 
 **Self-hosted n8n on the same computer**
 
@@ -388,5 +511,7 @@ deployed in phase 6). Change the MCP Client Tool's endpoint to that address.
 2. ~~MCP server with read tools and masked output~~ (done)
 3. ~~LangGraph agent, propose tools and an approval step~~ (done)
 4. ~~Guardrails~~ (done)
-5. Evaluation and tracing
-6. Demo and deploy
+5. ~~Jira tickets~~ (done)
+6. Evaluation and tracing
+7. Demo and deploy
+8. Write-up

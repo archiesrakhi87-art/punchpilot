@@ -1,0 +1,17 @@
+# Jira settings for PunchPilot (phase 5). Tickets are synthetic.
+# The site, email and API tokens are never stored here: they come from
+# PUNCHPILOT_JIRA_SITE, PUNCHPILOT_JIRA_EMAIL, PUNCHPILOT_JIRA_READ_TOKEN and
+# PUNCHPILOT_JIRA_WRITE_TOKEN (see .env.example).
+
+project: KAN                  # the Jira project key that holds the workforce tickets
+label: wfm                    # PunchPilot only looks at tickets with this label
+issue_type: Task              # what the seed script creates
+
+# The demo project's own statuses. A ticket only ever moves after a manager approves.
+statuses:
+  resolved: Done              # where an approved, answered ticket goes
+
+sweep:
+  max_tickets: 10             # tickets checked per sweep, a cap against runaway cost
+  # Open tickets with the label that PunchPilot has not answered yet, oldest first.
+  jql: 'project = KAN AND labels = "wfm" AND statusCategory != Done AND labels != "punchpilot-checked" ORDER BY created ASC'

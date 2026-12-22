@@ -16,6 +16,7 @@ SECRET_PATTERNS = {
     "Google API key": r"AIza[0-9A-Za-z_-]{35}",
     "Slack token": r"xox[abposr]-[A-Za-z0-9-]{10,}",
     "private key": r"-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----",
+    "Atlassian API token": r"ATATT[A-Za-z0-9_=-]{20,}",
     "JWT": r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.",
 }
 

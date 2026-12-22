@@ -22,7 +22,7 @@ import argparse
 import json
 
 from . import data as d
-from .approvals import ApprovalError, ApprovalStore, ChangeRecord
+from .approvals import ApprovalError, ApprovalStore, ChangeRecord, change_site
 from .guardrails import RolePolicy, load_guardrail_config
 
 
@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             policy = RolePolicy.from_config(load_guardrail_config())
             sites = {e.employee_id: e.home_location_id for e in d.load_employees(args.data).values()}
-            problem = policy.manager_problem(args.manager, sites.get(store.get(args.change_id).employee_id))
+            problem = policy.manager_problem(args.manager, change_site(store.get(args.change_id), sites))
             if problem:
                 raise ApprovalError(problem)
             r = store.decide(args.change_id, args.cmd, args.manager, args.note)

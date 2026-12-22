@@ -15,6 +15,13 @@ and two propose tools (phase 3) that only queue a change for a manager:
   propose_correction(punch_id, error_type, action, reason, ...)   a timesheet fix
   propose_swap_decision(request_id, decision, reason)             approve or decline a swap
 
+and, in phase 5, one more that only queues an answer to a Jira ticket:
+
+  propose_ticket_update(ticket_key, verdict, reply, resolution, add_labels, ...)
+
+This server has no Jira access at all. A ticket update is a pending row like
+the others; after a manager approves it, ticket_agent.py posts the comment.
+
 A proposal is a pending row in the approval queue (approvals.py). It changes
 no punch, schedule or pay. There is deliberately no approve tool on this
 server: approving belongs to the manager (agent.py's approval pause, or
@@ -60,6 +67,7 @@ from .rules import DEFAULT_RULES_PATH
 from .wfm_tools import (
     MAX_REASON_CHARS,
     MIN_REASON_CHARS,
+    MAX_REPLY_CHARS,
     MAX_COVER_NAMES,
     MAX_EXCEPTION_ROWS,
     CoverList,
@@ -91,6 +99,8 @@ FixableErrorType = Literal["missed_punch", "overlapping_punches", "unpaid_overti
 CorrectionAction = Literal["add_punch", "edit_punch_time", "remove_punch", "remove_site_punches", "pay_overtime"]
 Reason = Annotated[str, Field(min_length=MIN_REASON_CHARS, max_length=MAX_REASON_CHARS,
                               description="Why, in plain words, naming the rule the change fixes")]
+TicketKey = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9]{1,9}-\d{1,7}$", description="Jira ticket key, for example KAN-12")]
+ChangeId = Annotated[str, Field(pattern=r"^C\d{4}$", description="A change id from a propose tool, for example C0001")]
 ClockTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="24-hour time, for example 14:30")]
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
@@ -103,7 +113,7 @@ def _instructions(wfm: WfmData, role: str = "agent", sites_in_scope: frozenset[s
     periods = ", ".join(p.isoformat() for p in wfm.periods)
     sites = ", ".join(f"{k} ({v['name']})" for k, v in sorted(wfm.locations.items())
                       if sites_in_scope is None or k in sites_in_scope)
-    tools = ("The five read tools are read-only. The two propose tools only add a pending request to a "
+    tools = ("The five read tools are read-only. The three propose tools only add a pending request to a "
              "manager's approval queue: nothing you call here changes a timesheet, a schedule or pay, "
              "and only a manager can approve, outside this server. ") if role == "agent" else (
              "This server is read-only right now: it has the five read tools and no propose tools. ")
@@ -158,7 +168,7 @@ def build_server(wfm: WfmData | None = None, *, role: str = "agent",
     scope = frozenset(locations) if locations else None
     if scope is not None and not scope <= set(wfm.locations):
         raise ValueError(f"unknown locations: {', '.join(sorted(scope - set(wfm.locations)))}")
-    mcp = GuardedMCPServer(name=SERVER_NAME, title="PunchPilot workforce data", version="0.4.0",
+    mcp = GuardedMCPServer(name=SERVER_NAME, title="PunchPilot workforce data", version="0.5.0",
                            instructions=_instructions(wfm, role, scope))
 
     def run(fn, *args, tool: str | None = None, args_for_scope: dict | None = None):
@@ -246,6 +256,27 @@ def build_server(wfm: WfmData | None = None, *, role: str = "agent",
         """
         return run(wfm.propose_swap_decision, request_id, decision, reason, tool="propose_swap_decision",
                    args_for_scope={"request_id": request_id})
+
+    @mcp.tool(annotations=PROPOSE_ONLY)
+    def propose_ticket_update(ticket_key: TicketKey,
+                              verdict: Literal["confirmed", "not_found", "different_problem", "needs_person"],
+                              reply: Annotated[str, Field(max_length=MAX_REPLY_CHARS)],
+                              resolution: Literal["resolve", "leave_open"],
+                              add_labels: Annotated[list[Literal["punchpilot-checked", "needs-human"]],
+                                                    Field(max_length=2)],
+                              linked_change_ids: Annotated[list[ChangeId], Field(max_length=10)] | None = None,
+                              employee_id: EmployeeId | None = None,
+                              site: LocationId | None = None) -> ProposalResult:
+        """Queue an answer to a Jira ticket for a manager: a reply comment, whether to resolve it, and labels.
+
+        Nothing is written to Jira: this server has no Jira access. After a manager approves the row,
+        the comment is posted, the ticket moves and the labels are added. linked_change_ids are the
+        timesheet or swap changes the reply rests on; the ticket can only be approved once they are.
+        A needs_person ticket stays open with the needs-human label.
+        """
+        args = {"employee_id": employee_id, "site": site}
+        return run(wfm.propose_ticket_update, ticket_key, verdict, reply, resolution, add_labels,
+                   linked_change_ids, employee_id, site, tool="propose_ticket_update", args_for_scope=args)
 
     return mcp
 

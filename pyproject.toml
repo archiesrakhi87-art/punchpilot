@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "punchpilot"
-version = "0.4.0"
-description = "Timesheet and shift-swap agent on synthetic workforce data: rule engine, wfm-mcp server, LangGraph agent with manager approval and guardrails (phase 4)"
+version = "0.5.0"
+description = "Timesheet and shift-swap agent on synthetic workforce data: rule engine, wfm-mcp server, LangGraph agent with manager approval, guardrails and Jira tickets (phase 5)"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -23,6 +23,7 @@ wfm-mcp = "punchpilot.server:main"
 punchpilot-agent = "punchpilot.agent:main"
 punchpilot-manager = "punchpilot.manager:main"
 punchpilot-guard-demo = "punchpilot.guard_demo:main"
+punchpilot-jira = "punchpilot.ticket_agent:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]

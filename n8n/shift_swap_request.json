@@ -87,7 +87,7 @@
       "parameters": {
         "endpointUrl": "http://127.0.0.1:8000/mcp",
         "serverTransport": "httpStreamable",
-        "authentication": "none",
+        "authentication": "bearerAuth",
         "include": "selected",
         "includeTools": [
           "check_swap",
