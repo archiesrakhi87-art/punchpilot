@@ -330,15 +330,22 @@ Audit log problems:      0
 
 ### Use it with your Jira Cloud site
 
-1. Make two Atlassian API tokens with an expiry of 30 to 90 days: one that
-   can only read Jira, one that can also comment and move issues. Put them,
-   your site address and your Atlassian email in `.env` (see
-   `.env.example`). Nothing else needs the write token.
-2. Set the project key in `config/jira.yaml` (the demo uses `KAN`).
-3. `python -m punchpilot.ticket_agent seed` lists the 40 demo tickets;
+1. Make two scoped Atlassian API tokens ("Create API token with scopes",
+   app Jira) with an expiry of 30 to 90 days: a read token with only
+   `read:jira-work`, and a write token with `read:jira-work` and
+   `write:jira-work`. Put them, your site address and your Atlassian email
+   in `.env` (see `.env.example`). Nothing else needs the write token.
+2. Scoped tokens only work through Atlassian's API gateway,
+   `https://api.atlassian.com/ex/jira/<cloud id>`, not the site address.
+   Run `python -m punchpilot.ticket_agent cloud-id` (it reads
+   `https://<your-site>.atlassian.net/_edge/tenant_info`, which needs no
+   token) and put the id it prints in `PUNCHPILOT_JIRA_CLOUD_ID`. With a
+   classic token (no scopes), leave it empty and the site address is used.
+3. Set the project key in `config/jira.yaml` (the demo uses `KAN`).
+4. `python -m punchpilot.ticket_agent seed` lists the 40 demo tickets;
    `seed --yes` creates them on your site with the write token. The answer
    key is never sent.
-4. `python -m punchpilot.ticket_agent sweep --review` checks up to 10 open
+5. `python -m punchpilot.ticket_agent sweep --review` checks up to 10 open
    tickets with the `wfm` label and asks you, as a manager, to decide.
    Without `--review` the answers stay pending: decide them with
    `punchpilot-manager`, then run `python -m punchpilot.ticket_agent apply`.
@@ -470,7 +477,9 @@ approval (n8n's send-and-wait step); a ticket with missing labels or
 flagged text skips the agent and only emails the manager.
 
 **For the Jira workflows**, also: create a **Jira SW Cloud API** credential
-with the write token and pick it in the Jira and HTTP Request nodes; in
+with the write token and pick it in the Jira and HTTP Request nodes (these
+nodes call the site address, so they expect a classic token; scoped tokens
+in n8n have not been tried); in
 **Settings** set `jira_site` and `done_transition_id` (the id of your
 project's move to Done; open
 `https://<your-site>.atlassian.net/rest/api/3/issue/KAN-1/transitions` while

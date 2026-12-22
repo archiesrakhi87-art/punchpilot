@@ -29,6 +29,7 @@ Nothing in this graph hands the model a Jira tool or a propose tool.
     python -m punchpilot.ticket_agent eval                 the 40 synthetic tickets, offline
     python -m punchpilot.ticket_agent check KAN-1 --fake   one ticket from the fake Jira
     python -m punchpilot.ticket_agent sweep --review       open tickets on your Jira site
+    python -m punchpilot.ticket_agent cloud-id             your site's cloud id, for scoped tokens
     python -m punchpilot.ticket_agent apply                write approved answers to Jira
     python -m punchpilot.ticket_agent seed                 show the 40 demo tickets (--yes creates them)
 """
@@ -501,7 +502,7 @@ async def _run_cli(args, cfg) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     cfg = load_jira_config()
-    ap = argparse.ArgumentParser(description="PunchPilot for Jira tickets: check, sweep, apply, eval, seed.")
+    ap = argparse.ArgumentParser(description="PunchPilot for Jira tickets: check, sweep, apply, eval, seed, cloud-id.")
     ap.add_argument("--approvals", default=None, help="approval queue file (default: data/approvals.db)")
     ap.add_argument("--tickets", default=None, help="ticket file for --fake, eval and seed (default data/jira_tickets.json)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -519,7 +520,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true")
     p = sub.add_parser("seed", help="list the 40 demo tickets; --yes creates them on your Jira site")
     p.add_argument("--yes", action="store_true")
+    p = sub.add_parser("cloud-id", help="print your Jira site's cloud id (needed for scoped API tokens)")
+    p.add_argument("--site", default=None, help="https://<name>.atlassian.net (default: PUNCHPILOT_JIRA_SITE)")
     args = ap.parse_args(argv)
+
+    if args.cmd == "cloud-id":
+        from .jira import SITE_ENV, fetch_cloud_id
+        try:
+            print(fetch_cloud_id(args.site or os.environ.get(SITE_ENV, "")))
+        except JiraError as e:
+            print(f"Jira: {e}")
+            return 1
+        return 0
 
     if args.cmd == "seed":
         return _seed(args, cfg)

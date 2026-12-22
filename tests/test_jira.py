@@ -11,13 +11,19 @@ from collections import Counter
 import pytest
 
 from punchpilot.jira import (
+    CLOUD_ID_ENV,
+    EMAIL_ENV,
     JIRA_READ_TOOLS,
+    READ_TOKEN_ENV,
+    SITE_ENV,
+    WRITE_TOKEN_ENV,
     FakeJira,
     JiraError,
     JiraRestReader,
     JiraRestWriter,
     RovoJiraReader,
     adf_to_text,
+    fetch_cloud_id,
     text_to_adf,
     verify_webhook_signature,
 )
@@ -26,6 +32,8 @@ from punchpilot.ticket_data import load_tickets
 from punchpilot.tickets import parse_fields
 
 SITE = "https://punchpilot-demo.atlassian.net"
+CLOUD_ID = "0b5a6e3c-1f2d-4c8b-9a7e-5d4c3b2a1f00"  # made up for the tests
+GATEWAY = f"https://api.atlassian.com/ex/jira/{CLOUD_ID}"
 
 
 class FakeResponse(io.BytesIO):
@@ -83,7 +91,9 @@ def test_reader_has_no_way_to_write():
 
 
 @pytest.mark.parametrize("site", ["http://punchpilot-demo.atlassian.net", "https://evil.example.com",
-                                  "https://atlassian.net.evil.com", "https://x.atlassian.net/path"])
+                                  "https://atlassian.net.evil.com", "https://x.atlassian.net/path",
+                                  "https://x.atlassian.net:8443", "https://user@x.atlassian.net",
+                                  "https://x.atlassian.net?a=1", "https://x.atlassian.net:bad"])
 def test_only_https_atlassian_sites_are_accepted(site):
     with pytest.raises(JiraError):
         JiraRestReader(site, "me@example.com", "x")
@@ -116,6 +126,95 @@ def test_writer_posts_comment_moves_and_labels():
     assert adf_to_text(json.loads(comment.data)["body"]) == "Line one\nLine two\n"
     assert transitions.get_method() == "GET" and json.loads(move.data) == {"transition": {"id": "31"}}
     assert labels.get_method() == "PUT" and json.loads(labels.data) == {"update": {"labels": [{"add": "needs-human"}]}}
+
+
+# ---------------------------------------------------------------- scoped API tokens (cloud id)
+
+def test_scoped_token_reader_calls_the_api_gateway_with_basic_auth():
+    rec = Recorder(ISSUE, {"issues": []})
+    r = JiraRestReader(SITE, "me@example.com", "scoped-read", opener=rec, cloud_id=CLOUD_ID)
+    r.get_ticket("KAN-7")
+    r.search('labels = "wfm"')
+    get, search = rec.requests
+    assert get.full_url.startswith(GATEWAY + "/rest/api/3/issue/KAN-7?fields=")
+    assert search.full_url == GATEWAY + "/rest/api/3/search/jql"
+    assert get.headers["Authorization"] == "Basic " + base64.b64encode(b"me@example.com:scoped-read").decode()
+
+
+def test_scoped_token_writer_calls_the_api_gateway():
+    rec = Recorder(None, {"transitions": [{"id": "31", "name": "Done", "to": {"name": "Done"}}]}, None, None)
+    w = JiraRestWriter(SITE, "me@example.com", "scoped-write", opener=rec, cloud_id=CLOUD_ID.upper())
+    w.add_comment("KAN-7", "Hello")
+    w.move_to("KAN-7", "Done")
+    w.add_labels("KAN-7", ["needs-human"])
+    assert [r.full_url for r in rec.requests] == [
+        GATEWAY + "/rest/api/3/issue/KAN-7/comment", GATEWAY + "/rest/api/3/issue/KAN-7/transitions",
+        GATEWAY + "/rest/api/3/issue/KAN-7/transitions", GATEWAY + "/rest/api/3/issue/KAN-7"]
+
+
+@pytest.mark.parametrize("cloud_id", ["not-a-uuid", CLOUD_ID + "/../../evil", "evil.com", CLOUD_ID + "?x=1",
+                                      "../" + CLOUD_ID, "0b5a6e3c1f2d4c8b9a7e5d4c3b2a1f00", CLOUD_ID[:8] + "\n" + CLOUD_ID[8:]])
+def test_a_bad_cloud_id_is_refused_before_any_call(cloud_id):
+    rec = Recorder()
+    with pytest.raises(JiraError):
+        JiraRestReader(SITE, "me@example.com", "x", opener=rec, cloud_id=cloud_id)
+    assert rec.requests == []
+
+
+def test_the_site_is_still_checked_with_a_cloud_id():
+    with pytest.raises(JiraError):
+        JiraRestReader("https://evil.example.com", "me@example.com", "x", cloud_id=CLOUD_ID)
+
+
+def test_an_empty_cloud_id_keeps_the_classic_site_address():
+    rec = Recorder(ISSUE)
+    JiraRestReader(SITE, "me@example.com", "x", opener=rec, cloud_id="  ").get_ticket("KAN-7")
+    assert rec.requests[0].full_url.startswith(SITE + "/rest/api/3/")
+
+
+def test_from_env_uses_the_cloud_id_when_set(monkeypatch):
+    for name, value in ((SITE_ENV, SITE), (EMAIL_ENV, "me@example.com"), (READ_TOKEN_ENV, "r"),
+                        (WRITE_TOKEN_ENV, "w"), (CLOUD_ID_ENV, CLOUD_ID)):
+        monkeypatch.setenv(name, value)
+    assert JiraRestReader.from_env()._rest.base == GATEWAY
+    assert JiraRestWriter.from_env()._rest.base == GATEWAY
+    monkeypatch.delenv(CLOUD_ID_ENV)
+    assert JiraRestReader.from_env()._rest.base == SITE
+
+
+def test_a_classic_401_hints_at_the_cloud_id_without_the_token():
+    rec = Recorder(urllib.error.HTTPError(SITE, 401, "Unauthorized", {}, None))
+    with pytest.raises(JiraError) as e:
+        JiraRestReader(SITE, "me@example.com", "very-secret-token", opener=rec).get_ticket("KAN-7")
+    assert CLOUD_ID_ENV in str(e.value) and "very-secret-token" not in str(e.value)
+
+
+def test_only_rest_api_v3_paths_are_called():
+    rec = Recorder()
+    r = JiraRestReader(SITE, "me@example.com", "x", opener=rec, cloud_id=CLOUD_ID)
+    with pytest.raises(JiraError):
+        r._rest.call("GET", "/../../admin")
+    assert rec.requests == []
+
+
+def test_fetch_cloud_id_reads_tenant_info_without_a_token():
+    rec = Recorder({"cloudId": CLOUD_ID})
+    assert fetch_cloud_id(SITE, opener=rec) == CLOUD_ID
+    req = rec.requests[0]
+    assert req.full_url == SITE + "/_edge/tenant_info" and "Authorization" not in req.headers
+
+
+@pytest.mark.parametrize("answer", [{"cloudId": "https://evil.example.com"}, {}, None])
+def test_fetch_cloud_id_refuses_an_answer_that_is_not_a_uuid(answer):
+    with pytest.raises(JiraError):
+        fetch_cloud_id(SITE, opener=Recorder(answer))
+
+
+def test_fetch_cloud_id_only_asks_an_atlassian_site():
+    rec = Recorder()
+    with pytest.raises(JiraError):
+        fetch_cloud_id("https://evil.example.com", opener=rec)
+    assert rec.requests == []
 
 
 def test_writer_refuses_a_status_it_cannot_reach():
@@ -228,3 +327,16 @@ def test_every_ticket_has_usable_fields_and_no_personal_data():
 def test_bad_or_missing_labels_are_problems_not_guesses(labels, problem):
     f = parse_fields(labels)
     assert any(problem in p for p in f.problems), f.problems
+
+
+def test_cli_prints_the_cloud_id(monkeypatch, capsys):
+    import punchpilot.jira as jira
+    from punchpilot.ticket_agent import main
+
+    seen = []
+    monkeypatch.setattr(jira, "fetch_cloud_id", lambda site: seen.append(site) or CLOUD_ID)
+    monkeypatch.setenv(SITE_ENV, SITE)
+    assert main(["cloud-id"]) == 0
+    assert capsys.readouterr().out.strip() == CLOUD_ID and seen == [SITE]
+    monkeypatch.setattr(jira, "fetch_cloud_id", lambda site: (_ for _ in ()).throw(JiraError("no")))
+    assert main(["cloud-id", "--site", "https://evil.example.com"]) == 1

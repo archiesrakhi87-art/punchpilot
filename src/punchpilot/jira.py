@@ -47,6 +47,10 @@ KEY_RE = re.compile(r"^[A-Z][A-Z0-9]{1,9}-\d{1,7}$")
 SITE_ENV, EMAIL_ENV = "PUNCHPILOT_JIRA_SITE", "PUNCHPILOT_JIRA_EMAIL"
 READ_TOKEN_ENV, WRITE_TOKEN_ENV = "PUNCHPILOT_JIRA_READ_TOKEN", "PUNCHPILOT_JIRA_WRITE_TOKEN"
 WEBHOOK_SECRET_ENV = "PUNCHPILOT_JIRA_WEBHOOK_SECRET"
+CLOUD_ID_ENV = "PUNCHPILOT_JIRA_CLOUD_ID"
+# Scoped API tokens only work through Atlassian's API gateway, addressed by the site's cloud id.
+GATEWAY = "https://api.atlassian.com/ex/jira/"
+CLOUD_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 FIELDS = ["summary", "description", "status", "labels", "created"]
 
 # The only Rovo MCP tools PunchPilot may call. Everything else on that server (create, edit,
@@ -187,21 +191,59 @@ def _default_opener(req: urllib.request.Request) -> Any:
     return urllib.request.urlopen(req, timeout=20)  # noqa: S310 (https only, checked in _Rest)
 
 
+def _site_host(site: str, allowed_suffix: str = ".atlassian.net") -> str:
+    u = urllib.parse.urlparse(site.strip().rstrip("/"))
+    try:
+        u.port
+    except ValueError:
+        raise JiraError(f"the Jira site must be https://<name>{allowed_suffix}") from None
+    if u.scheme != "https" or not u.hostname or not u.hostname.endswith(allowed_suffix) or u.path not in ("", "/") \
+            or u.port or u.username or u.query or u.fragment:
+        raise JiraError(f"the Jira site must be https://<name>{allowed_suffix}")
+    return u.hostname
+
+
+def check_cloud_id(cloud_id: str) -> str:
+    """A cloud id is a UUID; anything else is refused, so it can never change the host or path."""
+    value = cloud_id.strip().lower()
+    if not CLOUD_ID_RE.fullmatch(value):
+        raise JiraError("the Jira cloud id must look like 40df1ae7-4815-44d3-bd34-7d09502de5c7")
+    return value
+
+
+def fetch_cloud_id(site: str, opener: Opener | None = None) -> str:
+    """Look up a site's cloud id at https://<site>/_edge/tenant_info (public, no token sent)."""
+    req = urllib.request.Request(f"https://{_site_host(site)}/_edge/tenant_info",
+                                 headers={"Accept": "application/json"})
+    try:
+        with (opener or _default_opener)(req) as resp:
+            data = json.loads(resp.read() or b"{}")
+    except (urllib.error.URLError, ValueError) as e:
+        raise JiraError(f"the cloud id could not be read: {type(e).__name__}") from None
+    return check_cloud_id(str((data or {}).get("cloudId", "")))
+
+
 class _Rest:
-    """Shared HTTP for the reader and the writer. One token each; never logged or put in errors."""
+    """Shared HTTP for the reader and the writer. One token each; never logged or put in errors.
+
+    Classic API tokens call the site itself (https://<name>.atlassian.net). Scoped API tokens
+    only work through https://api.atlassian.com/ex/jira/<cloud id>, so give the cloud id for them.
+    Either way the host is fixed here and nothing in a request can change it.
+    """
 
     def __init__(self, site: str, email: str, token: str, opener: Opener | None = None,
-                 allowed_suffix: str = ".atlassian.net"):
-        u = urllib.parse.urlparse(site.rstrip("/"))
-        if u.scheme != "https" or not u.hostname or not u.hostname.endswith(allowed_suffix) or u.path not in ("", "/"):
-            raise JiraError(f"the Jira site must be https://<name>{allowed_suffix}")
+                 allowed_suffix: str = ".atlassian.net", cloud_id: str | None = None):
+        host = _site_host(site, allowed_suffix)
         if not email or not token:
             raise JiraError("a Jira email and API token are needed")
-        self.base = f"https://{u.hostname}"
+        self.scoped = bool(cloud_id and cloud_id.strip())
+        self.base = GATEWAY + check_cloud_id(cloud_id) if self.scoped else f"https://{host}"
         self._auth = "Basic " + base64.b64encode(f"{email}:{token}".encode()).decode()
         self._open = opener or _default_opener
 
     def call(self, method: str, path: str, body: dict | None = None) -> Any:
+        if not path.startswith("/rest/api/3/"):
+            raise JiraError("only Jira REST API v3 paths are called")
         req = urllib.request.Request(self.base + path, method=method,
                                      data=json.dumps(body).encode() if body is not None else None,
                                      headers={"Authorization": self._auth, "Accept": "application/json",
@@ -210,7 +252,11 @@ class _Rest:
             with self._open(req) as resp:
                 raw = resp.read()
         except urllib.error.HTTPError as e:
-            raise JiraError(f"Jira answered {e.code} to {method} {path.split('?')[0]}") from None
+            hint = ""
+            if e.code in (401, 403, 404) and not self.scoped:
+                hint = (f" (a scoped API token needs {CLOUD_ID_ENV}; "
+                        "`python -m punchpilot.ticket_agent cloud-id` prints it)")
+            raise JiraError(f"Jira answered {e.code} to {method} {path.split('?')[0]}{hint}") from None
         except urllib.error.URLError as e:
             raise JiraError(f"Jira could not be reached: {type(e.reason).__name__}") from None
         return json.loads(raw) if raw else None
@@ -219,12 +265,14 @@ class _Rest:
 class JiraRestReader:
     """Reads tickets. Give it a token that can only read (Jira's read scope); it has no write method."""
 
-    def __init__(self, site: str, email: str, token: str, opener: Opener | None = None):
-        self._rest = _Rest(site, email, token, opener)
+    def __init__(self, site: str, email: str, token: str, opener: Opener | None = None,
+                 cloud_id: str | None = None):
+        self._rest = _Rest(site, email, token, opener, cloud_id=cloud_id)
 
     @classmethod
     def from_env(cls) -> "JiraRestReader":
-        return cls(os.environ.get(SITE_ENV, ""), os.environ.get(EMAIL_ENV, ""), os.environ.get(READ_TOKEN_ENV, ""))
+        return cls(os.environ.get(SITE_ENV, ""), os.environ.get(EMAIL_ENV, ""), os.environ.get(READ_TOKEN_ENV, ""),
+                   cloud_id=os.environ.get(CLOUD_ID_ENV) or None)
 
     def get_ticket(self, key: str) -> Ticket:
         data = self._rest.call("GET", f"/rest/api/3/issue/{check_key(key)}?fields={','.join(FIELDS)}")
@@ -239,12 +287,14 @@ class JiraRestReader:
 class JiraRestWriter:
     """Posts a comment, moves the status, adds labels. Only the write-back step after approval uses it."""
 
-    def __init__(self, site: str, email: str, token: str, opener: Opener | None = None):
-        self._rest = _Rest(site, email, token, opener)
+    def __init__(self, site: str, email: str, token: str, opener: Opener | None = None,
+                 cloud_id: str | None = None):
+        self._rest = _Rest(site, email, token, opener, cloud_id=cloud_id)
 
     @classmethod
     def from_env(cls) -> "JiraRestWriter":
-        return cls(os.environ.get(SITE_ENV, ""), os.environ.get(EMAIL_ENV, ""), os.environ.get(WRITE_TOKEN_ENV, ""))
+        return cls(os.environ.get(SITE_ENV, ""), os.environ.get(EMAIL_ENV, ""), os.environ.get(WRITE_TOKEN_ENV, ""),
+                   cloud_id=os.environ.get(CLOUD_ID_ENV) or None)
 
     def add_comment(self, key: str, text: str) -> None:
         self._rest.call("POST", f"/rest/api/3/issue/{check_key(key)}/comment", {"body": text_to_adf(text)})
