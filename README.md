@@ -437,6 +437,8 @@ docker compose up -d                       # wfm-mcp on http://127.0.0.1:8000/mc
 docker compose run --rm jira eval          # the 40 synthetic tickets, no keys needed
 docker compose run --rm agent "Audit site L1 for the week of 2026-11-02"
 docker compose run --rm --entrypoint python agent -m punchpilot.manager list   # the approval queue
+docker compose run --rm jira sweep         # your Jira site, with the PUNCHPILOT_JIRA_* values in .env
+docker compose run --rm jira apply         # after a manager approves, writes the answers to Jira
 docker compose down                        # stop; the approval queue stays in the punchpilot_state volume
 ```
 
@@ -444,6 +446,9 @@ docker compose down                        # stop; the approval queue stays in t
   and bearer auth to the same token. Containers on the compose network reach
   each other by service name.
 - Both ports are bound to `127.0.0.1`, so only your own computer can reach them.
+- The containers keep their own approval queue in the `punchpilot_state`
+  volume, apart from `data/approvals.db` on your computer. Sweep, decide and
+  apply in the same place, so an answer is never decided in both.
 - Secrets come from `.env` at run time; `.dockerignore` keeps `.env`, `.git`
   and local `.db` files out of the image. The container runs as a normal user,
   not root, and keeps the approval queue and usage counts in `/state`.
