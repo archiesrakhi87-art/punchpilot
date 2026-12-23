@@ -40,3 +40,28 @@ jobs:
         run: pip install -e . pip-audit
       - name: Audit dependencies
         run: pip-audit --skip-editable
+
+  docker:
+    # Builds the image and checks that the MCP server and the ticket eval run inside it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: docker build -t punchpilot:ci .
+      - name: Ticket eval inside the container (fake Jira, no keys)
+        run: docker run --rm --entrypoint python punchpilot:ci -m punchpilot.ticket_agent eval
+      - name: MCP server answers only with the token
+        run: |
+          TOKEN=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
+          docker run -d --name wfm -p 127.0.0.1:8000:8000 -e PUNCHPILOT_MCP_TOKEN="$TOKEN" punchpilot:ci
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8000/mcp && break; sleep 1; done
+          NOAUTH=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:8000/mcp)
+          AUTH=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:8000/mcp \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            -H "Accept: application/json, text/event-stream" \
+            -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}')
+          echo "without token: $NOAUTH, with token: $AUTH"
+          docker logs wfm
+          test "$NOAUTH" = "401" && test "$AUTH" = "200"

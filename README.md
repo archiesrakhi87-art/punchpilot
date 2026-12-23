@@ -388,6 +388,8 @@ src/punchpilot/
   ticket_data.py             makes the 40 synthetic Jira tickets and their answer key
   jira.py                    Jira readers (REST, Rovo MCP), the writer, a fake Jira, the webhook check
   ticket_agent.py            the ticket graph, its approval pause and write-back; eval, sweep, apply, seed
+Dockerfile                   one image for the server, the agent and the command lines
+docker-compose.yml           wfm-mcp and n8n together, plus run-once agent and jira services
 SECURITY.md                  what is protected, how, and what is not yet
 .env.example                 the secrets the project reads (copy to .env, which git ignores)
 n8n/                         four importable n8n workflows that call wfm-mcp (two for Jira)
@@ -412,6 +414,32 @@ macOS / Linux: the same, with `python3 -m venv .venv` and `source .venv/bin/acti
 
 Options: `python -m punchpilot.generate --seed 7 --out other_folder --sqlite`
 and `python -m punchpilot.audit --show-findings`.
+
+## Run it in Docker
+
+One image holds everything: the wfm-mcp server, the agent, the manager
+command line and the Jira agent. `docker-compose.yml` starts wfm-mcp and
+n8n together on one private network. Install Docker Desktop first.
+
+```powershell
+copy .env.example .env      # then set PUNCHPILOT_MCP_TOKEN (24+ characters) and, for the agent, GROQ_API_KEY
+docker compose build
+docker compose up -d                       # wfm-mcp on http://127.0.0.1:8000/mcp, n8n on http://localhost:5678
+docker compose run --rm jira eval          # the 40 synthetic tickets, no keys needed
+docker compose run --rm agent "Audit site L1 for the week of 2026-11-02"
+docker compose run --rm --entrypoint python agent -m punchpilot.manager list   # the approval queue
+docker compose down                        # stop; the approval queue stays in the punchpilot_state volume
+```
+
+- In n8n's **MCP Client Tool**, set the endpoint to `http://wfm-mcp:8000/mcp`
+  and bearer auth to the same token. Containers on the compose network reach
+  each other by service name.
+- Both ports are bound to `127.0.0.1`, so only your own computer can reach them.
+- Secrets come from `.env` at run time; `.dockerignore` keeps `.env`, `.git`
+  and local `.db` files out of the image. The container runs as a normal user,
+  not root, and keeps the approval queue and usage counts in `/state`.
+- The `docker` job in GitHub Actions builds the image on every push, runs the
+  ticket eval inside it and checks that the server refuses calls without the token.
 
 ## Run the MCP server
 

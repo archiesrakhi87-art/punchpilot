@@ -1,0 +1,50 @@
+# docker compose up -d   -> wfm-mcp on :8000 and n8n on :5678, on one private network.
+# Copy .env.example to .env first and fill PUNCHPILOT_MCP_TOKEN (and GROQ_API_KEY for the agent).
+services:
+  wfm-mcp:
+    build: .
+    image: punchpilot:latest
+    env_file: .env
+    ports:
+      - "127.0.0.1:8000:8000"     # only this computer can reach it
+    volumes:
+      - punchpilot_state:/state
+    restart: unless-stopped
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      - GENERIC_TIMEZONE=Asia/Kolkata
+      - NODE_FUNCTION_ALLOW_BUILTIN=crypto
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      - wfm-mcp
+    restart: unless-stopped
+    # In n8n, set the MCP Client Tool endpoint to http://wfm-mcp:8000/mcp
+
+  # Runs once on demand:  docker compose run --rm agent "Audit site L1 for the week of 2026-11-02"
+  agent:
+    image: punchpilot:latest
+    env_file: .env
+    volumes:
+      - punchpilot_state:/state
+    entrypoint: ["python", "-m", "punchpilot.agent"]
+    profiles: ["tools"]
+    stdin_open: true
+    tty: true
+
+  # Ticket eval with the fake Jira, no keys needed:  docker compose run --rm jira eval
+  jira:
+    image: punchpilot:latest
+    env_file: .env
+    volumes:
+      - punchpilot_state:/state
+    entrypoint: ["python", "-m", "punchpilot.ticket_agent"]
+    profiles: ["tools"]
+
+volumes:
+  punchpilot_state:
+  n8n_data:
