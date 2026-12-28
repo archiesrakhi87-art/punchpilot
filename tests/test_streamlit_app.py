@@ -1,0 +1,77 @@
+"""Phase 7: the Streamlit page itself, driven by Streamlit's AppTest (no browser, no network)."""
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("streamlit")
+from streamlit.testing.v1 import AppTest  # noqa: E402
+
+from punchpilot import web_runs  # noqa: E402
+from punchpilot.guard_demo import ScriptedModel  # noqa: E402
+from punchpilot.sample_recordings import audit_script  # noqa: E402
+
+APP = str(Path(__file__).resolve().parents[1] / "streamlit_app.py")
+
+
+def _app(monkeypatch, key: str | None = None) -> AppTest:
+    if key:
+        monkeypatch.setenv("GROQ_API_KEY", key)
+    else:
+        monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    return at
+
+
+def test_the_page_opens_on_recorded_runs(monkeypatch):
+    at = _app(monkeypatch)
+    assert at.title[0].value == "PunchPilot"
+    assert at.radio[0].value == "Recorded runs"
+    assert any("recording" in i.value for i in at.info)  # the replay is labelled as one
+    labels = [b.label for b in at.button]
+    assert "Play the recording" in labels
+
+
+def test_playing_a_recording_shows_the_manager_step(monkeypatch):
+    at = _app(monkeypatch)
+    at.selectbox[0].select(0)
+    at.button[0].click().run()
+    assert not at.exception
+    text = " ".join(m.value for m in at.markdown)
+    assert "manager" in text.lower()
+
+
+def test_live_mode_without_a_key_says_so(monkeypatch):
+    at = _app(monkeypatch)
+    at.radio[0].set_value("Live run on Groq").run()
+    assert any("no Groq key" in i.value for i in at.info)
+
+
+def test_the_red_team_tab_shows_the_measured_numbers(monkeypatch):
+    at = _app(monkeypatch)
+    values = {m.label: m.value for m in at.metric}
+    assert values["Attacks stopped"] == "33/59"
+    assert values["Normal requests wrongly blocked"] == "1/22"
+    assert values["Wrong approvals queued"] == "0/8"
+
+
+def test_a_live_run_pauses_and_the_manager_decides(monkeypatch, tmp_path):
+    monkeypatch.setattr(web_runs, "make_groq_model", lambda name, t=0: ScriptedModel(script=audit_script()))
+    monkeypatch.setattr(web_runs, "live_guards_from_config", lambda cfg: (None, None, []))
+    monkeypatch.setenv("PUNCHPILOT_LIVE_CAP_DB", str(tmp_path / "cap.db"))
+    at = _app(monkeypatch, key="not-a-real-key")
+    at.radio[0].set_value("Live run on Groq").run()
+    run_button = next(b for b in at.button if b.label == "Run it live")
+    run_button.click().run()
+    assert not at.exception, at.exception
+    assert any(h.value.startswith("Your turn") for h in at.subheader)
+    radios = [r for r in at.radio if r.label == "Decision"]
+    assert len(radios) == 2
+    radios[0].set_value("Approve")
+    radios[1].set_value("Reject")
+    at.button(key="FormSubmitter:approve-Send my decisions").click().run()
+    assert not at.exception, at.exception
+    run = at.session_state["run"]
+    assert run.result.status == "done"
+    assert run.store.get("C0001").status == "approved" and run.store.get("C0002").status == "rejected"

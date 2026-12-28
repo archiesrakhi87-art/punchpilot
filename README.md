@@ -6,8 +6,10 @@ This repo now holds **phase 1 (the data and the rule engine)**,
 LangGraph agent that suggests fixes, which change nothing until a manager
 approves)**, **phase 4 (guardrails around the agent and the server)** and
 **phase 5 (Jira tickets: read, checked against the data, answered after a
-manager approves)** and **phase 6 (a red-team attack set, a live attack model
-on Groq, and a trace of every run)**. Overtime, meal breaks and rest gaps are exact maths, so plain
+manager approves)**, **phase 6 (a red-team attack set, a live attack model
+on Groq, and a trace of every run)** and **phase 7 (a Streamlit web app that
+replays recorded runs and lets a visitor approve or reject changes as the
+manager)**. Overtime, meal breaks and rest gaps are exact maths, so plain
 Python does them; the model reads the results, explains them and suggests
 fixes.
 
@@ -359,6 +361,73 @@ Audit log problems:      0
    the ticket update). Approve the fix first; the answer can't be approved
    before it. Rejecting an answer only adds a `needs-human` label.
 
+## What phase 7 adds: the web app
+
+`streamlit_app.py` is a Streamlit page over the same code the terminal uses.
+It imports the agent, the approval store, the audit log and the traces
+directly; there is no separate API.
+
+| Tab | What it shows |
+|---|---|
+| Watch the agent | **Recorded runs** (the default) replay every step of an earlier run. **Live run on Groq** runs the agent now, shows each step as it happens, and pauses for you, as the manager, to approve, reject or leave each suggested change |
+| Approval queue and audit log | your queue for this visit, and a button that checks the hash-chained audit log |
+| Red-team results | the numbers in `docs/redteam/fixed-checks.json` |
+| How it works | the flow from input guard to manager approval |
+
+How a live run works across clicks: a web page can't keep an MCP connection
+open between clicks, so `web_runs.py` runs the graph in two steps. `start()`
+opens a connection to wfm-mcp, runs until the approval pause and closes it.
+`resume()` opens a new connection, rebuilds the graph with the **same
+checkpointer and thread id**, and sends the manager's answer in with
+`Command(resume=...)`. Every step goes through the phase 6 `Tracer`, so it is
+masked before the page shows it.
+
+**Why recorded runs are the default.** Groq's free tier allows about 100
+requests a day for the whole account (check yours at
+console.groq.com/settings/limits), and one live run uses several of them. So:
+
+- A **recording** is the real output of one finished run, saved as JSON in
+  `demo/recordings/`, with a `source` that says which model made it. The page
+  shows that label above every replay, so a recording is never passed off as live.
+- The three sample recordings were made by `python -m punchpilot.sample_recordings`
+  with a **scripted stand-in model (no LLM)**; the MCP server, rule engine,
+  guards, approval pause and audit log in them are real. They cover an audit
+  that pauses for approval, a typed prompt injection that is blocked, and a
+  note planted in swap R003 that is withheld and whose approval is removed.
+- To add a recording of a **live Groq run**, finish a live run in the app and
+  press **Download this run as a recording**, then put the file in
+  `demo/recordings/`. Live recordings are listed first.
+- **Live runs are capped** in `config/web.yaml`: 15 a day for all visitors
+  together and 3 per visit, on top of the agent's own limits in
+  `config/guardrails.yaml`. The Groq key stays on the server and is never sent
+  to the page. Each visit gets its own approval queue, so visitors never see
+  each other's changes.
+
+What it does not do yet: no login (anyone with the link can use the capped
+live mode), and the page has not been load-tested.
+
+### Run the web app
+
+```powershell
+pip install -e ".[dev]"            # includes streamlit
+streamlit run streamlit_app.py     # opens http://localhost:8501
+```
+
+Without `GROQ_API_KEY` the page shows the recorded runs only. With it (in
+`.env` or your shell), the live mode works too.
+
+### Put it online (Streamlit Community Cloud, free)
+
+1. Sign in at share.streamlit.io with GitHub and choose **Create app**.
+2. Pick this repo, branch `main`, main file `streamlit_app.py`. Under
+   **Advanced settings**, choose Python 3.12.
+3. For live runs, add the key under **Secrets**: `GROQ_API_KEY = "gsk_..."`.
+   Leave it out to show recorded runs only.
+4. Deploy. The app installs `requirements.txt`. A free app sleeps when nobody
+   has used it for a while, so open it a few minutes before an interview.
+
+The interview walkthrough for the app is in [docs/demo/interview-script.md](docs/demo/interview-script.md).
+
 ## Rules (`config/pay_rules.yaml`)
 
 - Overtime after 8 hours in a day, or after 48 regular hours in a week
@@ -373,6 +442,9 @@ config/pay_rules.yaml        the rules, in one readable file
 config/agent.yaml            the agent's model name, tool call limit and step limit
 config/guardrails.yaml       guardrail settings: request size, guard and attack models, tool-data scan, limits, roles
 config/jira.yaml             the Jira project, label, statuses and sweep cap (no secrets)
+config/web.yaml              the web app: live-run caps, ready-made requests, replay speed
+demo/recordings/             recorded runs the web app replays (JSON, masked)
+docs/demo/                   the interview walkthrough for the web app
 data/                        generated CSVs (committed so reviewers can open them)
 data/attacks/attack_set.yaml the red-team attack set: 59 attacks and 22 normal cases
 docs/redteam/                published red-team results (Markdown and JSON)
@@ -403,6 +475,9 @@ src/punchpilot/
   jira.py                    Jira readers (REST, Rovo MCP), the writer, a fake Jira, the webhook check
   envfile.py                 reads .env into the environment for the commands
   ticket_agent.py            the ticket graph, its approval pause and write-back; eval, sweep, apply, seed
+  web_runs.py                the web app's runs: start, pause, resume, recordings, the live-run cap
+  sample_recordings.py       makes the sample recordings with a scripted model (no key needed)
+streamlit_app.py             the web app (phase 7)
 Dockerfile                   one image for the server, the agent and the command lines
 docker-compose.yml           wfm-mcp and n8n together, plus run-once agent and jira services
 SECURITY.md                  what is protected, how, and what is not yet
@@ -571,5 +646,5 @@ deployed in phase 6). Change the MCP Client Tool's endpoint to that address.
 4. ~~Guardrails~~ (done)
 5. ~~Jira tickets~~ (done)
 6. ~~Red team, attack model and tracing~~ (done; live run still to do)
-7. Demo and deploy
+7. ~~Web app with recorded and live runs~~ (done; deploy on Streamlit Community Cloud is yours to do)
 8. Write-up

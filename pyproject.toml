@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "punchpilot"
-version = "0.6.0"
-description = "Timesheet and shift-swap agent on synthetic workforce data: rule engine, wfm-mcp server, LangGraph agent with manager approval, guardrails, Jira tickets, red team and tracing (phase 6)"
+version = "0.7.0"
+description = "Timesheet and shift-swap agent on synthetic workforce data: rule engine, wfm-mcp server, LangGraph agent with manager approval, guardrails, Jira tickets, red team and tracing (phase 6), and a Streamlit web app (phase 7)"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -26,10 +26,12 @@ punchpilot-guard-demo = "punchpilot.guard_demo:main"
 punchpilot-jira = "punchpilot.ticket_agent:main"
 punchpilot-redteam = "punchpilot.redteam:main"
 punchpilot-trace = "punchpilot.tracing:main"
+punchpilot-sample-recordings = "punchpilot.sample_recordings:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=7", "langfuse>=3"]  # langfuse only for the trace export test
+dev = ["pytest>=7", "langfuse>=3", "streamlit>=1.50"]  # langfuse for the trace export test, streamlit for the web app tests
 trace = ["langfuse>=3"]             # optional: send saved traces to Langfuse
+web = ["streamlit>=1.50"]           # the web app (phase 7): streamlit run streamlit_app.py
 
 [tool.setuptools.packages.find]
 where = ["src"]

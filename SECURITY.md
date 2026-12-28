@@ -62,8 +62,16 @@ Nothing the agent does changes a timesheet, a schedule or pay on its own.
 
 ## Not protected yet
 
-- **No sign-in.** In the terminal, whoever types a manager id is treated as
-  that manager. Real sign-in belongs with the demo page in phase 6.
+- **No sign-in.** In the terminal, and in the web app (phase 7), whoever picks a
+  manager id is treated as that manager. The web app limits the harm: each
+  visit has its own throwaway approval queue on synthetic data, and live runs
+  are capped (`config/web.yaml`: 15 a day for everyone, 3 per visit), with the
+  Groq key read on the server only. Anyone with the app's link can still use
+  those capped live runs.
+- **The web app's dependencies.** Streamlit brings in Pillow, and on
+  2026-12-28 `pip-audit` reported an advisory against the newest Pillow
+  (13.0.0) with no fixed release yet. PunchPilot does not open images. The
+  CI audit job checks the core package only (`pip install -e .`), as before.
 - **Local files are not encrypted.** Anyone who can open the project folder
   can read the data and the approval queue. The audit log shows edits, but
   without `PUNCHPILOT_AUDIT_KEY` someone with the file could rebuild the
