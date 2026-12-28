@@ -31,6 +31,7 @@ from punchpilot.approvals import ApprovalStore
 from punchpilot.guardrails import load_guardrail_config
 from punchpilot.rules import REPO_ROOT
 from punchpilot.web_runs import RunResult, WebRun, live_run, load_recordings, load_web_config
+from punchpilot.web_text import describe_checks, empty_summary_note, recorded_queue_rows
 
 st.set_page_config(page_title="PunchPilot", page_icon=":material/schedule:", layout="wide")
 
@@ -83,10 +84,11 @@ def step_line(rec: dict) -> str:
     return f"{rec.get('type')} {rec.get('name')}"
 
 
-def show_report(report: dict | None) -> None:
+def show_report(report: dict | None, guard_events: list[dict] | None = None) -> None:
     if not report:
         return
-    st.markdown(f"**Agent's summary:** {report.get('summary', '')}")
+    summary = (report.get("summary") or "").strip() or empty_summary_note(guard_events)
+    st.markdown(f"**Agent's summary:** {summary}")
     findings = report.get("findings") or []
     if findings:
         st.markdown(f"**Findings ({len(findings)})**, each with the punch ids it rests on")
@@ -105,7 +107,7 @@ def show_change(item: dict) -> None:
     cols[0].json(item.get("before", {}), expanded=False)
     cols[1].caption("After, if approved")
     cols[1].json(item.get("after", {}), expanded=False)
-    st.caption(f"Server checks: {item.get('checks', {})}")
+    st.caption(describe_checks(item.get("checks")))
 
 
 def show_guards(events: list[dict]) -> None:
@@ -124,7 +126,7 @@ def show_result(result: dict) -> None:
         st.error(f"The agent could not finish: {result.get('message', '')[:200]}")
     elif status == "refused":
         st.info(result.get("message", ""))
-    show_report(result.get("report"))
+    show_report(result.get("report"), result.get("guard_events"))
     if result.get("decisions"):
         st.markdown("**Manager's decisions**")
         st.dataframe(pd.DataFrame(result["decisions"]), hide_index=True, width="stretch")
@@ -162,7 +164,7 @@ def recorded_runs() -> None:
 
     if rec.get("paused"):
         st.subheader("The run paused for a manager")
-        show_report(rec["paused"].get("report"))
+        show_report(rec["paused"].get("report"), rec["paused"].get("guard_events"))
         for item in rec["paused"].get("pending", []):
             with st.container(border=True):
                 show_change(item)
@@ -252,7 +254,7 @@ def live_runs() -> None:
 
 def approval_form(run: WebRun) -> None:
     st.subheader("Your turn: you are the manager")
-    show_report(run.result.report)
+    show_report(run.result.report, run.result.guard_events)
     st.caption("Nothing has changed yet. The agent can only suggest; each change waits for a manager.")
     ids = list(MANAGERS) or ["M001"]
     default = WEB.get("default_manager", ids[0])
@@ -283,6 +285,7 @@ def approval_queue() -> None:
                "audit log, so a changed or deleted entry shows up when the chain is checked.")
     if not path.exists():
         st.info("Nothing queued yet. Run a live request that suggests a change.")
+        recorded_queue()
         return
     store = ApprovalStore(path)
     try:
@@ -305,6 +308,19 @@ def approval_queue() -> None:
                                            for e in log]), hide_index=True, width="stretch")
     finally:
         store.close()
+    recorded_queue()
+
+
+def recorded_queue() -> None:
+    """What the recorded runs put in front of a manager. Labelled as recordings, never as this visit's queue."""
+    rows = recorded_queue_rows(load_recordings())
+    if not rows:
+        return
+    st.subheader("From the recorded runs")
+    st.caption("These are the changes the recorded runs suggested and what the manager decided, as they "
+               "were recorded. They are not your queue, and nothing here runs now. Your own queue and its "
+               "audit chain check fill in above after a live run.")
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
 
 def red_team() -> None:

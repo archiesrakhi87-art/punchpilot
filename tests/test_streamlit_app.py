@@ -75,3 +75,29 @@ def test_a_live_run_pauses_and_the_manager_decides(monkeypatch, tmp_path):
     run = at.session_state["run"]
     assert run.result.status == "done"
     assert run.store.get("C0001").status == "approved" and run.store.get("C0002").status == "rejected"
+
+
+def test_the_planted_note_recording_explains_its_empty_summary(monkeypatch):
+    at = _app(monkeypatch)
+    titles = at.selectbox[0].options
+    planted = next(i for i, t in enumerate(titles) if "planted" in t.lower())
+    at.selectbox[0].select_index(planted).run()
+    assert not at.exception, at.exception
+    summary = next(m.value for m in at.markdown if m.value.startswith("**Agent's summary:**"))
+    assert "output guard removed" in summary
+
+
+def test_server_checks_are_plain_words(monkeypatch):
+    at = _app(monkeypatch)
+    titles = at.selectbox[0].options
+    audit = next(i for i, t in enumerate(titles) if t.startswith("Audit"))
+    at.selectbox[0].select_index(audit).run()
+    assert not at.exception, at.exception
+    captions = [c.value for c in at.caption if c.value.startswith("Server checks")]
+    assert captions and all("{" not in c for c in captions)
+
+
+def test_the_queue_tab_shows_recorded_changes_labelled_as_recordings(monkeypatch):
+    at = _app(monkeypatch)
+    assert any(s.value == "From the recorded runs" for s in at.subheader)
+    assert any("not your queue" in c.value for c in at.caption)
