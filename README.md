@@ -514,18 +514,19 @@ and an **MCP Client Tool** that calls wfm-mcp over HTTP.
 These agents can only read: each workflow's MCP Client Tool selects only
 read tools, so the propose tools are not offered to them, and the email
 says the manager makes the final decision. In the two Jira workflows the
-only Jira writes are three HTTP Request nodes after the manager's Gmail
-approval (n8n's send-and-wait step); a ticket with missing labels or
-flagged text skips the agent and only emails the manager.
+only Jira calls are HTTP Request nodes after the manager's Gmail
+approval (n8n's send-and-wait step): post the reply, add the
+`punchpilot-checked` label at once (so a rerun never posts the same answer
+twice), look up the move to Done by its name, then move the ticket. A
+declined answer gets `needs-human` and `punchpilot-checked`. A ticket with
+missing labels or flagged text skips the agent and only emails the manager.
 
 **For the Jira workflows**, also: create a **Jira SW Cloud API** credential
 with the write token and pick it in the Jira and HTTP Request nodes (these
 nodes call the site address, so they expect a classic token; scoped tokens
 in n8n have not been tried); in
-**Settings** set `jira_site` and `done_transition_id` (the id of your
-project's move to Done; open
-`https://<your-site>.atlassian.net/rest/api/3/issue/KAN-1/transitions` while
-signed in to see it). The webhook workflow needs n8n on a public HTTPS
+**Settings** set `jira_site`, and `done_status` if your project's last
+status isn't called Done. The webhook workflow needs n8n on a public HTTPS
 address, the webhook secret in the `PUNCHPILOT_JIRA_WEBHOOK_SECRET`
 environment variable and `NODE_FUNCTION_ALLOW_BUILTIN=crypto`; on your
 laptop use the daily sweep instead. These workflows have been checked by

@@ -96,7 +96,7 @@ async def test_confirmed_missed_punch_waits_then_writes_once_approved(guardrails
         state = await graph.ainvoke(Command(resume={"manager_id": "M001", "decisions": {
             p["change_id"]: "approve" for p in pause["pending"]}}), cfg)
 
-    assert [w["op"] for w in jira.writes] == ["comment", "move", "labels"]
+    assert [w["op"] for w in jira.writes] == ["comment", "labels", "move"]  # labelled before the move
     comment = jira.comments["KAN-1"][0]
     assert comment.endswith(FOOTER) and "E031" in comment and "14:30" in comment
     assert jira.get_ticket("KAN-1").status == "Done"
@@ -125,7 +125,7 @@ async def test_rejected_answer_only_gets_a_needs_human_label(guardrails):
         (update,) = [p["change_id"] for p in state["__interrupt__"][0].value["pending"]]
         await graph.ainvoke(Command(resume={"manager_id": "M002", "decisions": {update: "reject"},
                                             "notes": {update: "I'll call them"}}), cfg)
-    assert jira.writes == [{"op": "labels", "key": "KAN-1", "labels": ["needs-human"]}]
+    assert jira.writes == [{"op": "labels", "key": "KAN-1", "labels": ["needs-human", "punchpilot-checked"]}]
     assert "KAN-1" not in jira.comments
     assert store.verify_audit() == []
 

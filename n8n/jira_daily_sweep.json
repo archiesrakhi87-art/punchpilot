@@ -50,8 +50,8 @@
             },
             {
               "id": "d4000000-s3",
-              "name": "done_transition_id",
-              "value": "31",
+              "name": "done_status",
+              "value": "Done",
               "type": "string"
             }
           ]
@@ -264,10 +264,10 @@
         "url": "={{ $('Settings').item.json.jira_site }}/rest/api/3/issue/{{ $('Read labels and screen text').item.json.ticket_key }}/comment",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "jiraSoftwareCloudApi",
+        "options": {},
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: ($('AI Agent').item.json.output.split('REPLY:')[1] || '').trim() + ' (Checked by PunchPilot and approved by a manager. Demo on synthetic data.)' }] }] } }) }}",
-        "options": {}
+        "jsonBody": "={{ JSON.stringify({ body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: ($('AI Agent').item.json.output.split('REPLY:')[1] || '').trim() + ' (Checked by PunchPilot and approved by a manager. Demo on synthetic data.)' }] }] } }) }}"
       },
       "id": "d4000000-0000-4000-8000-000000000012",
       "name": "Post the reply",
@@ -280,17 +280,17 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "={{ $('Settings').item.json.jira_site }}/rest/api/3/issue/{{ $('Read labels and screen text').item.json.ticket_key }}/transitions",
+        "method": "PUT",
+        "url": "={{ $('Settings').item.json.jira_site }}/rest/api/3/issue/{{ $('Read labels and screen text').item.json.ticket_key }}",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "jiraSoftwareCloudApi",
+        "options": {},
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ transition: { id: $('Settings').item.json.done_transition_id } }) }}",
-        "options": {}
+        "jsonBody": "={{ JSON.stringify({ update: { labels: [{ add: 'punchpilot-checked' }] } }) }}"
       },
       "id": "d4000000-0000-4000-8000-000000000013",
-      "name": "Move to Done",
+      "name": "Label checked",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -300,16 +300,67 @@
     },
     {
       "parameters": {
+        "method": "GET",
+        "url": "={{ $('Settings').item.json.jira_site }}/rest/api/3/issue/{{ $('Read labels and screen text').item.json.ticket_key }}/transitions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "jiraSoftwareCloudApi",
+        "options": {}
+      },
+      "id": "d4000000-0000-4000-8000-000000000014",
+      "name": "Find the move to Done",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2340,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Pick the transition that ends in the Done status (Settings: done_status), by name.\nconst want = String($('Settings').first().json.done_status || 'Done').toLowerCase();\nconst found = ($json.transitions || []).find(t => String((t.to || {}).name || t.name || '').toLowerCase() === want);\nif (!found) {\n  throw new Error(`No move to ${want} from this ticket's status. The reply and label are posted; move it by hand.`);\n}\nreturn { json: { transition_id: found.id } };\n"
+      },
+      "id": "d4000000-0000-4000-8000-000000000015",
+      "name": "Pick the move to Done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2560,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').item.json.jira_site }}/rest/api/3/issue/{{ $('Read labels and screen text').item.json.ticket_key }}/transitions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "jiraSoftwareCloudApi",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ transition: { id: $json.transition_id } }) }}"
+      },
+      "id": "d4000000-0000-4000-8000-000000000016",
+      "name": "Move to Done",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2780,
+        -100
+      ]
+    },
+    {
+      "parameters": {
         "method": "PUT",
         "url": "={{ $('Settings').item.json.jira_site }}/rest/api/3/issue/{{ $('Read labels and screen text').item.json.ticket_key }}",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "jiraSoftwareCloudApi",
+        "options": {},
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ update: { labels: [{ add: 'needs-human' }] } }) }}",
-        "options": {}
+        "jsonBody": "={{ JSON.stringify({ update: { labels: [{ add: 'needs-human' }, { add: 'punchpilot-checked' }] } }) }}"
       },
-      "id": "d4000000-0000-4000-8000-000000000014",
+      "id": "d4000000-0000-4000-8000-000000000017",
       "name": "Label needs-human",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -328,7 +379,7 @@
         "message": "=PunchPilot did not check {{ $json.ticket_key }}: its labels are missing or wrong, or its text was flagged. Nothing was posted to Jira. Please look at it yourself.",
         "options": {}
       },
-      "id": "d4000000-0000-4000-8000-000000000015",
+      "id": "d4000000-0000-4000-8000-000000000018",
       "name": "Tell the manager",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
@@ -454,6 +505,39 @@
       ]
     },
     "Post the reply": {
+      "main": [
+        [
+          {
+            "node": "Label checked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Label checked": {
+      "main": [
+        [
+          {
+            "node": "Find the move to Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the move to Done": {
+      "main": [
+        [
+          {
+            "node": "Pick the move to Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick the move to Done": {
       "main": [
         [
           {

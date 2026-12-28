@@ -91,7 +91,7 @@ def test_no_credentials_or_secrets_are_stored(path):
 # ---------------------------------------------------------------- the Jira workflows (phase 5)
 
 JIRA_WORKFLOWS = [p for p in WORKFLOWS if p.stem.startswith("jira_")]
-JIRA_WRITES = {"Post the reply", "Move to Done", "Label needs-human"}
+JIRA_WRITES = {"Post the reply", "Label checked", "Find the move to Done", "Move to Done", "Label needs-human"}
 
 
 def _edges(wf):
@@ -124,7 +124,7 @@ def test_jira_is_written_only_after_the_manager_answers(path):
         assert {"Ask the manager", "Approved?"} <= _upstream(wf, name), name
         assert by_name[name]["parameters"]["url"].startswith("={{ $('Settings').item.json.jira_site }}/rest/api/3/issue/")
     edges = _edges(wf)
-    assert ("Approved?", 0, "Post the reply") in edges and ("Post the reply", 0, "Move to Done") in edges
+    assert ("Approved?", 0, "Post the reply") in edges
     assert ("Approved?", 1, "Label needs-human") in edges
     assert by_name["Ask the manager"]["parameters"]["operation"] == "sendAndWait"
 
@@ -151,3 +151,31 @@ def test_the_sweep_only_reads_jira_before_approval():
     wf = load(N8N_DIR / "jira_daily_sweep.json")
     search = next(n for n in wf["nodes"] if n["type"] == "n8n-nodes-base.jira")
     assert search["parameters"]["operation"] == "getAll" and search["parameters"]["limit"] <= 10
+
+
+@pytest.mark.parametrize("path", JIRA_WORKFLOWS, ids=lambda p: p.stem)
+def test_an_answered_ticket_is_labelled_before_the_move(path):
+    """Live run, Dec 27: a wrong fixed transition id left tickets open and unlabelled, so each rerun
+    posted the answer again. The label now comes straight after the comment, and the move is found by name."""
+    wf = load(path)
+    by_name = {n["name"]: n for n in wf["nodes"]}
+    edges = _edges(wf)
+    chain = ["Post the reply", "Label checked", "Find the move to Done", "Pick the move to Done", "Move to Done"]
+    for a, b in zip(chain, chain[1:]):
+        assert (a, 0, b) in edges, (a, b)
+    assert "punchpilot-checked" in by_name["Label checked"]["parameters"]["jsonBody"]
+    assert by_name["Find the move to Done"]["parameters"]["method"] == "GET"
+    assert "sendBody" not in by_name["Find the move to Done"]["parameters"]
+    pick = by_name["Pick the move to Done"]["parameters"]["jsCode"]
+    assert "done_status" in pick and "throw new Error" in pick
+    assert "$json.transition_id" in by_name["Move to Done"]["parameters"]["jsonBody"]
+    rejected = by_name["Label needs-human"]["parameters"]["jsonBody"]
+    assert "needs-human" in rejected and "punchpilot-checked" in rejected
+    settings = {a["name"]: a["value"] for a in by_name["Settings"]["parameters"]["assignments"]["assignments"]}
+    assert settings.get("done_status") == "Done" and "done_transition_id" not in settings
+
+
+def test_the_sweep_skips_answered_tickets():
+    wf = load(N8N_DIR / "jira_daily_sweep.json")
+    search = next(n for n in wf["nodes"] if n["type"] == "n8n-nodes-base.jira")
+    assert 'labels != "punchpilot-checked"' in search["parameters"]["options"]["jql"]

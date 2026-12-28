@@ -27,9 +27,11 @@ Nothing the agent does changes a timesheet, a schedule or pay on its own.
 6. **Jira is written only after approval** (phase 5). An answer to a ticket
    is a pending `ticket_update` row; it can only be approved together with
    the fix it rests on, by a manager for that site. Only then does the
-   write-back step post the comment, move the ticket and add labels, with a
-   separate write token. In n8n, the only Jira writes come after the
-   manager's Gmail approval.
+   write-back step post the comment, add labels and move the ticket, with a
+   separate write token. Once anything reaches Jira the write is logged, even
+   if a later step fails, so the same answer is never posted twice. In n8n,
+   the only Jira writes come after the manager's Gmail approval, and the
+   ticket is labelled as answered straight after its comment.
 
 ## What is protected, and how
 

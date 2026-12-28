@@ -80,3 +80,46 @@ def test_a_rejected_answer_can_be_decided_before_its_fix(tmp_path, capsys):
     db = str(tmp_path / "approvals.db")
     jira_main(["--approvals", db, "check", "KAN-1", "--fake"])
     assert manager_main(["--db", db, "reject", "C0002", "--manager", "M001", "--note", "not now"]) == 0
+
+
+def _approved_kan1(tmp_path, capsys):
+    db = str(tmp_path / "approvals.db")
+    jira_main(["--approvals", db, "check", "KAN-1", "--fake"])
+    manager_main(["--db", db, "approve", "C0001", "--manager", "M001"])
+    manager_main(["--db", db, "approve", "C0002", "--manager", "M001"])
+    capsys.readouterr()
+    return db
+
+
+def test_a_failed_move_after_the_comment_is_never_posted_twice(tmp_path, capsys, monkeypatch):
+    """Live run, Dec 27: an answer was posted again on every rerun because a later step failed."""
+    from punchpilot import jira
+
+    db = _approved_kan1(tmp_path, capsys)
+    def no_move(self, key, status):
+        raise jira.JiraError(f"{key} has no move to {status!r} from its current status")
+    monkeypatch.setattr(jira.FakeJira, "move_to", no_move)
+    assert jira_main(["--approvals", db, "apply", "--fake"]) == 0
+    out = capsys.readouterr().out
+    assert "finish it in Jira by hand" in out and "1 ticket update(s) written to Jira, 0 skipped." in out
+    assert "'labels': ['punchpilot-checked']" in out
+
+    assert jira_main(["--approvals", db, "apply", "--fake"]) == 0
+    assert "0 ticket update(s) written to Jira, 0 skipped." in capsys.readouterr().out
+    assert manager_main(["--db", db, "verify"]) == 0
+
+
+def test_when_nothing_reached_jira_the_next_apply_tries_again(tmp_path, capsys, monkeypatch):
+    from punchpilot import jira
+
+    db = _approved_kan1(tmp_path, capsys)
+    real = jira.FakeJira.add_comment
+    def down(self, key, text):
+        raise jira.JiraError("Jira could not be reached: TimeoutError")
+    monkeypatch.setattr(jira.FakeJira, "add_comment", down)
+    assert jira_main(["--approvals", db, "apply", "--fake"]) == 0
+    assert "0 ticket update(s) written to Jira, 1 skipped." in capsys.readouterr().out
+
+    monkeypatch.setattr(jira.FakeJira, "add_comment", real)
+    assert jira_main(["--approvals", db, "apply", "--fake"]) == 0
+    assert "1 ticket update(s) written to Jira, 0 skipped." in capsys.readouterr().out

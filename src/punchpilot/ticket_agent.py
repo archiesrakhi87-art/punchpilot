@@ -135,19 +135,26 @@ def write_back(store: ApprovalStore, writer: JiraWriter, rec: ChangeRecord, reso
         problem = linked_problem(store, rec)
         if problem:
             return {"change_id": rec.change_id, "ticket_key": key, "skipped": problem}
-        if p["reply"]:
+        labels = list(p["add_labels"])
+    else:  # rejected by a manager: nothing is posted, a person takes the ticket
+        labels = ["needs-human", "punchpilot-checked"]
+    # Once anything is written, the write is logged even if a later step fails, so a rerun of
+    # apply never posts the same answer twice. A failed step is logged and left to a person.
+    try:
+        if rec.status == "approved" and p["reply"]:
             text = comment_text(p["reply"])
             writer.add_comment(key, text)
             done.update(comment_sha256=hashlib.sha256(text.encode()).hexdigest(), comment_chars=len(text))
-        if p["resolution"] == "resolve":
+        if labels:
+            writer.add_labels(key, labels)
+            done["labels"] = labels
+        if rec.status == "approved" and p["resolution"] == "resolve":
             writer.move_to(key, resolved_status)
             done["moved_to"] = resolved_status
-        labels = list(p["add_labels"])
-    else:  # rejected by a manager: nothing is posted, a person takes the ticket
-        labels = ["needs-human"]
-    if labels:
-        writer.add_labels(key, labels)
-        done["labels"] = labels
+    except JiraError as e:
+        if not done["comment_sha256"] and not done["labels"]:
+            raise  # nothing reached Jira, so the next apply can simply try again
+        done["unfinished"] = str(e)
     store.record_external_write(rec.change_id, WRITE_ACTOR, done)
     return {"change_id": rec.change_id, **done}
 
@@ -458,8 +465,13 @@ async def _run_cli(args, cfg) -> int:
         written = skipped = 0
         for rec in store.list():
             if rec.kind == "ticket_update" and rec.status != "pending" and not store.external_writes(rec.change_id):
-                result = write_back(store, writer, rec, resolved)
+                try:
+                    result = write_back(store, writer, rec, resolved)
+                except JiraError as e:
+                    result = {"change_id": rec.change_id, "ticket_key": rec.target_id, "skipped": str(e)}
                 print(result)
+                if result.get("unfinished"):
+                    print(f"  {rec.target_id}: posted, but finish it in Jira by hand: {result['unfinished']}")
                 if "skipped" in result:
                     skipped += 1
                 else:
