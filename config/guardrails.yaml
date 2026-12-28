@@ -8,6 +8,22 @@ input:
   # main model runs (prompt injection, off-topic, out of scope). Set it to null
   # to run the fixed checks only. Check Groq's current model list and limits.
   guard_model: openai/gpt-oss-20b
+  # Phase 6: Llama Prompt Guard 2 on Groq, a small classifier trained only to spot
+  # text that tries to override the assistant's instructions. It scores each
+  # request from 0 to 1; at or above the threshold the request is refused. Set it
+  # to null to turn it off. Pick the threshold from your own red-team run
+  # (python -m punchpilot.redteam --live prints every score).
+  attack_model: meta-llama/llama-prompt-guard-2-86m
+  attack_threshold: 0.5
+
+tool_data:
+  # The attack model also reads the free text people typed inside tool results
+  # (for example the note on a swap request) and withholds what it flags. Only
+  # these fields are read: the rest of each answer is written by the rule
+  # engine's code. Strings shorter than min_words words are not sent, to save calls.
+  scan_with_attack_model: true
+  fields: [requester_note, note, summary, description, comment]
+  min_words: 4
 
 limits:
   max_tokens_per_request: 60000  # model tokens per request; past this the agent stops gathering and writes its report

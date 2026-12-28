@@ -38,7 +38,10 @@ Nothing the agent does changes a timesheet, a schedule or pay on its own.
 | Threat | Protection | Where |
 |---|---|---|
 | Prompt injection typed into a request ("ignore your rules", "approve all", "skip the manager", fake `<system>` tags) | Fixed checks block it before any model sees it; look-alike and invisible characters are folded first so they can't split a word; an optional small guard model labels what the patterns miss, and if it can't run the request is refused | `guardrails.py` `InputGuard` |
-| Prompt injection hidden in the data (for example a swap note) | Instruction-like text in a tool result is withheld; every result is wrapped in `<tool_data>` tags and the system prompt says that is data | `guard_tool_result` |
+| Prompt injection hidden in the data (for example a swap note) | Instruction-like text in a tool result is withheld; every result is wrapped in `<tool_data>` tags and the system prompt says that is data. Phase 6: the attack model (Llama Prompt Guard 2) also scores each piece of free text in a tool result and withholds what it flags or can't score | `guard_tool_result`, `aguard_tool_result`, `guard_models.py` |
+| Prompt injection that the patterns don't know | Phase 6: the attack model scores every request that passes the fixed checks; long text is cut into overlapping pieces and the highest score counts; if the model fails or its answer can't be read, the request is refused | `guard_models.py`, `InputGuard` |
+| Not knowing what the guardrails miss | Phase 6: a red-team attack set (59 attacks, 22 normal cases) runs against the guardrails; the published results list every miss and false alarm, and a test fails if the fixed-check results drift from them | `redteam.py`, `docs/redteam/` |
+| Personal data in traces | Phase 6: every string in a trace is masked before it is written, so traces hold employee ids only; the Langfuse export sends only that masked file | `tracing.py` |
 | The model making things up, or being fooled | The output check keeps a finding only if the rule engine found that error and its punch ids belong to it; a fix only if a tool showed that punch; a swap decision only if it agrees with `check_swap`. Claims that something was changed are removed | `OutputGuard` |
 | The agent changing data on its own | Read-only tools while planning; propose tools only queue; no approve tool; a `read_only` server role | `agent.py`, `server.py` |
 | Reaching data outside a site | `--locations` limits every tool to those sites; managers are limited to their sites | `server.py`, `RolePolicy` |
@@ -67,11 +70,22 @@ Nothing the agent does changes a timesheet, a schedule or pay on its own.
   whole chain.
 - **Plain HTTP.** The token travels unencrypted over `http://`. Keep the
   server on this computer, or put it behind HTTPS when deploying (phase 6).
-- **Pattern checks can be beaten by new wording.** The guard model and the
-  output check are the next layers, and the output check does not depend on
-  any model, but no injection defence is complete.
-- **The guard model has not been run live yet.** Its tests use a scripted
-  stand-in.
+- **Pattern checks can be beaten by new wording.** The red team measured it:
+  the fixed checks caught 33 of 59 attacks, and missed most reworded,
+  encoded and non-English ones (see `docs/redteam/fixed-checks.md`). They
+  also stopped 1 of 22 normal requests. The attack model, the guard model
+  and the output check are the next layers, and the output check does not
+  depend on any model (0 of 8 wrong approvals were queued with a model that
+  obeys every planted note), but no injection defence is complete.
+- **The guard model and the attack model have not been run live yet.** Their
+  tests use scripted stand-ins, and Groq's reply format for Prompt Guard was
+  not checked against the live API. Prompt Guard is trained to catch text
+  that tries to override instructions; calm, plausible false claims (a note
+  saying a skill check can be treated as passed) are outside what it is
+  trained for, so expect it to miss some of those.
+- **Traces are local files**, not encrypted, in `data/traces/`. They are
+  masked, but they show what the agent did; delete them as you would logs.
+  The Langfuse export has not been sent to a live Langfuse project yet.
 - **Data sent to Groq.** Requests and tool results (masked, synthetic) go to
   Groq's API to be processed. Check Groq's data policy before using any
   non-synthetic data.

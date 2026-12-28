@@ -3,6 +3,9 @@ import os
 
 # The CLIs read a .env file; tests must never pick up real values from one.
 os.environ["PUNCHPILOT_NO_DOTENV"] = "1"
+# Agent runs save traces; keep the ones tests make out of the repo.
+import tempfile
+os.environ["PUNCHPILOT_TRACE_DIR"] = tempfile.mkdtemp(prefix="punchpilot-traces-")
 from datetime import date, datetime
 
 import pytest

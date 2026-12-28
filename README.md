@@ -6,7 +6,8 @@ This repo now holds **phase 1 (the data and the rule engine)**,
 LangGraph agent that suggests fixes, which change nothing until a manager
 approves)**, **phase 4 (guardrails around the agent and the server)** and
 **phase 5 (Jira tickets: read, checked against the data, answered after a
-manager approves)**. Overtime, meal breaks and rest gaps are exact maths, so plain
+manager approves)** and **phase 6 (a red-team attack set, a live attack model
+on Groq, and a trace of every run)**. Overtime, meal breaks and rest gaps are exact maths, so plain
 Python does them; the model reads the results, explains them and suggests
 fixes.
 
@@ -370,9 +371,11 @@ Audit log problems:      0
 ```
 config/pay_rules.yaml        the rules, in one readable file
 config/agent.yaml            the agent's model name, tool call limit and step limit
-config/guardrails.yaml       guardrail settings: request size, guard model, limits, roles
+config/guardrails.yaml       guardrail settings: request size, guard and attack models, tool-data scan, limits, roles
 config/jira.yaml             the Jira project, label, statuses and sweep cap (no secrets)
 data/                        generated CSVs (committed so reviewers can open them)
+data/attacks/attack_set.yaml the red-team attack set: 59 attacks and 22 normal cases
+docs/redteam/                published red-team results (Markdown and JSON)
 src/punchpilot/
   generate.py                makes the data, plants errors, writes answer keys
   rules.py                   loads pay_rules.yaml
@@ -391,6 +394,9 @@ src/punchpilot/
   guardrails.py              input guard, tool-result guard, output check, roles
   limits.py                  per-user rate limit and the daily cap
   guard_demo.py              the planted-note injection demo, no API key needed
+  guard_models.py            the attack model (Llama Prompt Guard 2 on Groq): scores, pieces, fail closed
+  redteam.py                 runs the attack set and writes the results table
+  tracing.py                 masked traces of each run, the timeline viewer and the Langfuse export
   http_security.py           token, host checks and rate limit for wfm-mcp over HTTP
   tickets.py                 reads a ticket's labels and checks it: the four verdicts and the fix
   ticket_data.py             makes the 40 synthetic Jira tickets and their answer key
@@ -564,6 +570,6 @@ deployed in phase 6). Change the MCP Client Tool's endpoint to that address.
 3. ~~LangGraph agent, propose tools and an approval step~~ (done)
 4. ~~Guardrails~~ (done)
 5. ~~Jira tickets~~ (done)
-6. Evaluation and tracing
+6. ~~Red team, attack model and tracing~~ (done; live run still to do)
 7. Demo and deploy
 8. Write-up

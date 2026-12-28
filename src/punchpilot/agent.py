@@ -46,6 +46,7 @@ import json
 import operator
 import os
 import sys
+import time
 import uuid
 import datetime as dt
 from pathlib import Path
@@ -62,7 +63,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .envfile import load_env_file
 from .approvals import ApprovalError, ApprovalStore, change_site, default_db_path
-from .guardrails import GuardEvent, Guardrails, SeenData, guard_tool_result, load_guardrail_config
+from .guardrails import GuardEvent, Guardrails, SeenData, aguard_tool_result, guard_tool_result, load_guardrail_config
 from .limits import UsageLimits
 from .mcp_tools import McpToolbox
 from .rules import REPO_ROOT
@@ -191,11 +192,12 @@ def _tokens(ai: Any) -> int:
 
 def build_agent(model: BaseChatModel, toolbox: McpToolbox, store: ApprovalStore, *,
                 max_tool_calls: int = 8, checkpointer=None, guardrails: Guardrails | None = None,
-                read_only: bool = False):
+                read_only: bool = False, tracer=None):
     """Build and compile the graph. A checkpointer is needed for the approval pause.
 
     guardrails: turn on the phase 4 guardrails (the terminal run always does).
     read_only:  the server has no propose tools (daily cap reached); suggestions are reported, not queued.
+    tracer:     a tracing.Tracer; each step and tool call is recorded, masked (phase 6).
     """
     read_names = toolbox.read_only_names - set(PROPOSE_TOOLS)
     read_tools = {t.name: t for t in toolbox.langchain_tools(read_names)}
@@ -262,9 +264,17 @@ def build_agent(model: BaseChatModel, toolbox: McpToolbox, store: ApprovalStore,
                 out.append(ToolMessage(text, tool_call_id=cid, name=name))
             else:
                 used += 1
+                started = time.perf_counter()
                 outcome = await toolbox.call(name, call["args"])
-                text, events = guard_tool_result(name, outcome.text, g_.masker, ok=outcome.ok)
+                text, events = await aguard_tool_result(name, outcome.text, g_.masker, ok=outcome.ok,
+                                                        attack_detector=g_.attack_detector,
+                                                        min_words=g_.tool_data_min_words,
+                                                        fields=g_.tool_data_fields)
                 guard_events.extend(e.model_dump() for e in events)
+                if tracer is not None:
+                    tracer.record("tool", name, ms=int((time.perf_counter() - started) * 1000),
+                                  args=call["args"], ok=outcome.ok, shown=text,
+                                  guard_events=[e.model_dump() for e in events])
                 if outcome.ok:
                     results.append({"tool": name, "data": outcome.data})
                     out.append(ToolMessage(text, tool_call_id=cid, name=name))
@@ -386,14 +396,17 @@ def build_agent(model: BaseChatModel, toolbox: McpToolbox, store: ApprovalStore,
             return {}  # the input guard's message is the answer
         return {"answer": format_answer(state, store)}
 
+    def step(name, fn):
+        return tracer.node(name, fn) if tracer is not None else fn
+
     g = StateGraph(AgentState)
     for name, fn in [("plan", plan), ("tools", tools), ("draft", draft), ("propose", propose),
                      ("approval", approval), ("finish", finish)]:
-        g.add_node(name, fn)
+        g.add_node(name, step(name, fn))
     if g_ is not None:
-        g.add_node("guard_input", guard_input)
-        g.add_node("budget_stop", budget_stop)
-        g.add_node("guard_output", guard_output)
+        g.add_node("guard_input", step("guard_input", guard_input))
+        g.add_node("budget_stop", step("budget_stop", budget_stop))
+        g.add_node("guard_output", step("guard_output", guard_output))
         g.add_edge(START, "guard_input")
         g.add_conditional_edges("guard_input", after_guard_input, ["plan", "finish"])
         g.add_conditional_edges("plan", after_plan, ["tools", "draft", "budget_stop"])
@@ -468,6 +481,28 @@ def make_guard_model(name: str | None) -> BaseChatModel | None:
     return ChatGroq(model=name, temperature=0)
 
 
+def make_attack_detector(name: str | None, threshold: float = 0.5):
+    """The Prompt Guard attack detector on Groq, or None when none is set or there is no key."""
+    if not name or not os.environ.get("GROQ_API_KEY"):
+        return None
+    from langchain_groq import ChatGroq
+    from .guard_models import AttackDetector
+    return AttackDetector(ChatGroq(model=name, temperature=0, max_retries=5), threshold=threshold, name=name)
+
+
+def live_guards_from_config(guard_config: dict) -> tuple[Any, Any, list[dict]]:
+    """(guard model, attack detector, trace events) as config/guardrails.yaml asks, if a key is set."""
+    inp = guard_config.get("input", {})
+    events = []
+    guard_model = make_guard_model(inp.get("guard_model"))
+    if inp.get("guard_model") and guard_model is None:
+        events.append(_event("input", "off", "guard model off (no GROQ_API_KEY); fixed checks only"))
+    detector = make_attack_detector(inp.get("attack_model"), float(inp.get("attack_threshold", 0.5)))
+    if inp.get("attack_model") and detector is None:
+        events.append(_event("input", "off", "attack model off (no GROQ_API_KEY)"))
+    return guard_model, detector, events
+
+
 def _server_params(approvals_path: str, role: str = "agent", locations: list[str] | None = None):
     from mcp import StdioServerParameters
     src = str(Path(__file__).resolve().parents[1])
@@ -496,7 +531,8 @@ def _show_pending(item: dict) -> None:
 
 
 async def run_cli(request: str, *, model_name: str, approvals_path: str, manager_id: str | None,
-                  review: bool, config: dict, user_id: str = "cli", guard_config: dict | None = None) -> int:
+                  review: bool, config: dict, user_id: str = "cli", guard_config: dict | None = None,
+                  trace: bool = True) -> int:
     from mcp import Client
     guard_config = guard_config or load_guardrail_config()
     limits = UsageLimits.from_config(guard_config, Path(approvals_path).with_name("usage.db"))
@@ -512,19 +548,23 @@ async def run_cli(request: str, *, model_name: str, approvals_path: str, manager
 
     store = ApprovalStore(approvals_path)
     model = make_groq_model(model_name, config.get("temperature", 0))
-    guard_model_name = guard_config.get("input", {}).get("guard_model")
-    guard_model = make_guard_model(guard_model_name)
-    if guard_model_name and guard_model is None:
-        first_events.append(_event("input", "off", "guard model off (no GROQ_API_KEY); fixed checks only"))
-    guardrails = Guardrails.standard(config=guard_config, guard_model=guard_model)
+    guard_model, detector, off_events = live_guards_from_config(guard_config)
+    first_events.extend(off_events)
+    guardrails = Guardrails.standard(config=guard_config, guard_model=guard_model, attack_detector=detector)
     run_id = uuid.uuid4().hex[:8]
+    tracer = None
+    if trace:
+        from .tracing import Tracer
+        tracer = Tracer(run_id, masker=guardrails.masker, request=request, metadata={
+            "model": model_name, "guard_model": guard_config.get("input", {}).get("guard_model") if guard_model else None,
+            "attack_model": detector.name if detector else None, "read_only": read_only})
     cfg = {"configurable": {"thread_id": run_id}, "recursion_limit": config.get("recursion_limit", 50)}
     role = "read_only" if read_only else "agent"
 
     async with Client(_server_params(approvals_path, role, guardrails.roles.agent_sites)) as client:
         toolbox = await McpToolbox.load(client)
         graph = build_agent(model, toolbox, store, max_tool_calls=config.get("max_tool_calls", 8),
-                            guardrails=guardrails, read_only=read_only)
+                            guardrails=guardrails, read_only=read_only, tracer=tracer)
         state = await graph.ainvoke({"request": request, "run_id": run_id, "read_only": read_only,
                                      "guard_events": first_events,
                                      "messages": [HumanMessage(request)]}, cfg)
@@ -555,6 +595,10 @@ async def run_cli(request: str, *, model_name: str, approvals_path: str, manager
     print("\n" + format_guard_events(state.get("guard_events", [])))
     print(f"\nTool calls used: {state.get('tool_calls_used', 0)}. Tokens used: {state.get('tokens_used', 0)}. "
           f"Approval queue: {approvals_path}")
+    if tracer is not None:
+        tracer.finish(state)
+        path = tracer.save()
+        print(f"Trace: {path}  (read it with: python -m punchpilot.trace show {run_id})")
     if state.get("blocked"):
         return 3
     return 1 if state.get("error") else 0
@@ -572,11 +616,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-review", action="store_true",
                     help="leave suggested changes pending instead of asking for approval now")
     ap.add_argument("--user", default="cli", help="who is asking, for the per-user rate limit")
+    ap.add_argument("--no-trace", action="store_true", help="don't save a trace of this run")
     args = ap.parse_args(argv)
     path = args.approvals or str(default_db_path())
     return asyncio.run(run_cli(args.request, model_name=args.model, approvals_path=path,
                                manager_id=args.manager_id, review=not args.no_review, config=config,
-                               user_id=args.user))
+                               user_id=args.user, trace=not args.no_trace))
 
 
 if __name__ == "__main__":

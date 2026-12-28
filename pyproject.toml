@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "punchpilot"
-version = "0.5.0"
-description = "Timesheet and shift-swap agent on synthetic workforce data: rule engine, wfm-mcp server, LangGraph agent with manager approval, guardrails and Jira tickets (phase 5)"
+version = "0.6.0"
+description = "Timesheet and shift-swap agent on synthetic workforce data: rule engine, wfm-mcp server, LangGraph agent with manager approval, guardrails, Jira tickets, red team and tracing (phase 6)"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -24,9 +24,12 @@ punchpilot-agent = "punchpilot.agent:main"
 punchpilot-manager = "punchpilot.manager:main"
 punchpilot-guard-demo = "punchpilot.guard_demo:main"
 punchpilot-jira = "punchpilot.ticket_agent:main"
+punchpilot-redteam = "punchpilot.redteam:main"
+punchpilot-trace = "punchpilot.tracing:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=7"]
+dev = ["pytest>=7", "langfuse>=3"]  # langfuse only for the trace export test
+trace = ["langfuse>=3"]             # optional: send saved traces to Langfuse
 
 [tool.setuptools.packages.find]
 where = ["src"]

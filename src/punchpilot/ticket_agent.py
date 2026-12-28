@@ -442,7 +442,7 @@ def _seed(args, cfg) -> int:
 async def _run_cli(args, cfg) -> int:
     from mcp import Client
 
-    from .agent import _server_params, make_guard_model, make_groq_model
+    from .agent import _server_params, live_guards_from_config, make_groq_model
     from .approvals import default_db_path
     from .guardrails import load_guardrail_config
     from .jira import FakeJira, JiraRestReader, JiraRestWriter
@@ -480,7 +480,8 @@ async def _run_cli(args, cfg) -> int:
         return 0
 
     gconf = load_guardrail_config()
-    guardrails = Guardrails.standard(config=gconf, guard_model=make_guard_model(gconf.get("input", {}).get("guard_model")))
+    guard_model, detector, _ = live_guards_from_config(gconf)
+    guardrails = Guardrails.standard(config=gconf, guard_model=guard_model, attack_detector=detector)
     model = make_groq_model(args.model) if args.model else None
     if args.cmd == "check":
         keys = [args.key]
