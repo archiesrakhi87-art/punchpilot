@@ -179,3 +179,12 @@ def test_the_sweep_skips_answered_tickets():
     wf = load(N8N_DIR / "jira_daily_sweep.json")
     search = next(n for n in wf["nodes"] if n["type"] == "n8n-nodes-base.jira")
     assert 'labels != "punchpilot-checked"' in search["parameters"]["options"]["jql"]
+
+
+@pytest.mark.parametrize("path", JIRA_WORKFLOWS, ids=lambda p: p.stem)
+def test_punchpilots_own_jira_changes_never_start_another_run(path):
+    """A webhook fires on every change, PunchPilot's own comment, label and move included."""
+    wf = load(path)
+    code = next(n for n in wf["nodes"] if n["name"] == "Read labels and screen text")["parameters"]["jsCode"]
+    for needed in ("punchpilot-checked", "issue_commented", "jira:issue_updated", "'done'", ".filter("):
+        assert needed in code, needed
