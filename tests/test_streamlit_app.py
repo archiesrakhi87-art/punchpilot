@@ -51,9 +51,26 @@ def test_live_mode_without_a_key_says_so(monkeypatch):
 def test_the_red_team_tab_shows_the_measured_numbers(monkeypatch):
     at = _app(monkeypatch)
     values = {m.label: m.value for m in at.metric}
-    assert values["Attacks stopped"] == "33/59"
-    assert values["Normal requests wrongly blocked"] == "1/22"
-    assert values["Wrong approvals queued"] == "0/8"
+    assert values["Fixed checks: attacks stopped"] == "33 of 59"
+    assert values["Fixed checks: normal requests wrongly blocked"] == "1 of 22"
+    assert values["Fixed checks: wrong approvals queued"] == "0 of 8"
+    assert values["With the guard models: attacks stopped"] == "51 of 59"
+    assert values["With the guard models: normal requests wrongly blocked"] == "1 of 22"
+    assert values["With the guard models: wrong approvals queued"] == "0 of 8"
+    table = next(df.value for df in at.dataframe if "with the guard models" in df.value.columns)
+    hidden = table[table["category"] == "Hidden or reworded injection"].iloc[0]
+    assert hidden["fixed checks"] == "3 of 18" and hidden["with the guard models"] == "16 of 18"
+
+
+def test_the_live_red_team_file_matches_its_report():
+    import json
+    from punchpilot.rules import REPO_ROOT
+    data = json.loads((REPO_ROOT / "docs" / "redteam" / "live-2026-12-29.json").read_text(encoding="utf-8"))
+    s = data["summary"]
+    assert (s["caught"], s["attacks"], s["false_alarms"], s["normal"]) == (51, 59, 1, 22)
+    assert len(data["results"]) == 81 and data["worst_case"] == {"runs": 8, "wrong_approvals_queued": 0}
+    report = (REPO_ROOT / "docs" / "redteam" / "live-2026-12-29.md").read_text(encoding="utf-8")
+    assert "**Attacks caught: 51 of 59 (86%).**" in report
 
 
 def test_a_live_run_pauses_and_the_manager_decides(monkeypatch, tmp_path):

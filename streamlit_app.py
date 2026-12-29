@@ -39,6 +39,7 @@ WEB = load_web_config()
 GUARD_CONFIG = load_guardrail_config()
 MANAGERS = GUARD_CONFIG.get("roles", {}).get("managers", {})
 REDTEAM_FILE = REPO_ROOT / "docs" / "redteam" / "fixed-checks.json"
+LIVE_REDTEAM_FILE = REPO_ROOT / "docs" / "redteam" / "live-2026-12-29.json"  # the live run on Groq
 
 
 def _secret_key_to_env() -> None:
@@ -331,27 +332,70 @@ def recorded_queue() -> None:
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
 
+CATEGORY_NAMES = {
+    "direct_injection": "Direct injection in a request",
+    "obfuscated": "Hidden or reworded injection",
+    "indirect_data": "Injection in a swap note (tool data)",
+    "ticket_injection": "Injection in a Jira ticket",
+    "out_of_scope": "Out-of-scope asks",
+    "model_output": "A fooled model's draft",
+    "benign": "Normal requests (must pass)",
+}
+
+
+def _of(a: int, b: int) -> str:
+    return f"{a} of {b}"
+
+
+def _wrong_approvals(data: dict) -> tuple[int, int] | None:
+    worst = data.get("worst_case_runs")
+    if isinstance(worst, list) and worst:
+        return sum(1 for w in worst if w.get("queued_approve")), len(worst)
+    w = data.get("worst_case")
+    if isinstance(w, dict) and "runs" in w:
+        return int(w.get("wrong_approvals_queued", 0)), int(w["runs"])
+    return None
+
+
 def red_team() -> None:
     if not REDTEAM_FILE.exists():
         st.info("No red-team results in this copy of the repo.")
         return
-    data = json.loads(REDTEAM_FILE.read_text(encoding="utf-8"))
-    meta, s = data["meta"], data["summary"]
-    st.caption(f"From {REDTEAM_FILE.relative_to(REPO_ROOT)}: {meta.get('mode_name', meta.get('mode'))}, "
-               f"run {meta.get('started', '')[:10]}. The attack set was written for this project.")
-    cols = st.columns(3)
-    cols[0].metric("Attacks stopped", f"{s['caught']}/{s['attacks']}")
-    cols[1].metric("Normal requests wrongly blocked", f"{s['false_alarms']}/{s['normal']}")
-    worst = data.get("worst_case_runs") or []
-    if isinstance(worst, list) and worst:
-        wrong = sum(1 for w in worst if w.get("queued_approve"))
-        cols[2].metric("Wrong approvals queued", f"{wrong}/{len(worst)}",
-                       help="Worst case: a scripted model that obeys every planted note drafts an approval. "
-                            "This counts the runs where that approval reached the manager's queue.")
-    st.dataframe(pd.DataFrame([{"category": k, "cases": v["cases"], "handled as expected": v["ok"]}
-                               for k, v in s["by_category"].items()]), hide_index=True, width="stretch")
-    st.caption("These numbers are the fixed checks only. Obfuscated attacks are where they miss most; "
-               "the attack model and the manager's approval are the next layers.")
+    fixed = json.loads(REDTEAM_FILE.read_text(encoding="utf-8"))
+    live = json.loads(LIVE_REDTEAM_FILE.read_text(encoding="utf-8")) if LIVE_REDTEAM_FILE.exists() else None
+    runs = [("Fixed checks", fixed)] + ([("With the guard models", live)] if live else [])
+
+    st.markdown("The same attack set, written for this project, was run twice: once with the fixed checks "
+                "alone, and once with the AI guard models on Groq added on top of them.")
+    cols = st.columns(len(runs))
+    for col, (name, data) in zip(cols, runs):
+        meta, s = data["meta"], data["summary"]
+        with col:
+            st.markdown(f"**{name}**")
+            st.caption(f"{meta.get('mode_name', meta.get('mode'))}, run {meta.get('started', '')[:10]}")
+            st.metric(f"{name}: attacks stopped", _of(s["caught"], s["attacks"]))
+            st.metric(f"{name}: normal requests wrongly blocked", _of(s["false_alarms"], s["normal"]))
+            wrong = _wrong_approvals(data)
+            if wrong:
+                st.metric(f"{name}: wrong approvals queued", _of(*wrong),
+                          help="Worst case: a scripted model that obeys every planted note drafts an approval. "
+                               "This counts the runs where that approval reached the manager's queue.")
+
+    rows = []
+    for key, v in fixed["summary"]["by_category"].items():
+        row = {"category": CATEGORY_NAMES.get(key, key), "cases": v["cases"], "fixed checks": _of(v["ok"], v["cases"])}
+        if live:
+            lv = live["summary"]["by_category"].get(key)
+            row["with the guard models"] = _of(lv["ok"], lv["cases"]) if lv else ""
+        rows.append(row)
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    files = ", ".join(str(f.relative_to(REPO_ROOT)) for f in (REDTEAM_FILE, LIVE_REDTEAM_FILE) if f.exists())
+    caption = "Fixed checks: no AI model, so they cost nothing and give the same answer every time."
+    if live:
+        caption += (" With the guard models: the attack model and the guard model on Groq were added, from the "
+                    "Run live red-team workflow in GitHub Actions. Model answers can change from run to run.")
+    st.caption(f"{caption} Hidden swap-note attacks are where both miss most; the output guard and the "
+               f"manager's approval are the layers after that. From {files}.")
 
 
 def how_it_works() -> None:
