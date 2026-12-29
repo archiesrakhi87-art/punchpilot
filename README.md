@@ -13,6 +13,12 @@ manager)**. Overtime, meal breaks and rest gaps are exact maths, so plain
 Python does them; the model reads the results, explains them and suggests
 fixes.
 
+**Try it in the browser:** <https://punchpilot.streamlit.app>. It opens on
+recorded runs, each labelled with the model that made it, and lets you approve
+or reject the suggested changes as the manager. Live runs on Groq are capped
+(see [What phase 7 adds](#what-phase-7-adds-the-web-app)). It is a free
+Streamlit app, so after a quiet spell it can take a minute to wake up.
+
 > **All data in this repo is synthetic.** It is made up by
 > `punchpilot.generate` with the Faker library. No real employer, employee
 > or payroll data is used. Emails use `example.com` and phone numbers start
@@ -418,6 +424,9 @@ Without `GROQ_API_KEY` the page shows the recorded runs only. With it (in
 
 ### Put it online (Streamlit Community Cloud, free)
 
+The public copy runs at <https://punchpilot.streamlit.app>, deployed from
+`main` with these steps.
+
 1. Sign in at share.streamlit.io with GitHub and choose **Create app**.
 2. Pick this repo, branch `main`, main file `streamlit_app.py`. Under
    **Advanced settings**, choose Python 3.12.
@@ -646,5 +655,5 @@ deployed in phase 6). Change the MCP Client Tool's endpoint to that address.
 4. ~~Guardrails~~ (done)
 5. ~~Jira tickets~~ (done)
 6. ~~Red team, attack model and tracing~~ (done; live run still to do)
-7. ~~Web app with recorded and live runs~~ (done; deploy on Streamlit Community Cloud is yours to do)
+7. ~~Web app with recorded and live runs~~ (done; live at https://punchpilot.streamlit.app)
 8. Write-up

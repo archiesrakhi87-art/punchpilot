@@ -8,6 +8,7 @@ bracketed parts come from the run you show, so nothing is made up.
 
 ## Before the call
 
+- The app is at <https://punchpilot.streamlit.app>.
 - Open the app 10 minutes early. A free Streamlit app sleeps when nobody has
   used it, and waking it takes a little while.
 - Keep three tabs only: the app, the README on GitHub, and `SECURITY.md`.
