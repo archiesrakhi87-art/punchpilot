@@ -22,6 +22,8 @@ import datetime as dt
 import json
 import os
 import sqlite3
+import sys
+import traceback
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,6 +52,31 @@ RECORDING_FORMAT = 1
 CAP_DB_ENV_VAR = "PUNCHPILOT_LIVE_CAP_DB"  # where the daily live-run count is kept (all sessions share it)
 
 OnEvent = Callable[[dict], None]
+RATE_LIMIT_MESSAGE = "Groq's free limit was reached, try again in a minute."
+
+
+def is_rate_limit(error: BaseException) -> bool:
+    """True when Groq refused a request for its free limits (HTTP 413 or 429, rate_limit_exceeded).
+
+    Looks through chained errors and through exception groups, since the MCP client's task
+    group wraps an error raised inside the graph.
+    """
+    seen: set[int] = set()
+    todo: list[BaseException] = [error]
+    while todo:
+        e = todo.pop()
+        if id(e) in seen:
+            continue
+        seen.add(id(e))
+        if getattr(e, "status_code", None) in (413, 429) or type(e).__name__ == "RateLimitError":
+            return True
+        if "rate_limit_exceeded" in str(e):
+            return True
+        inner = getattr(e, "exceptions", None)  # an exception group
+        if isinstance(inner, (list, tuple)):
+            todo.extend(x for x in inner if isinstance(x, BaseException))
+        todo.extend(x for x in (e.__cause__, e.__context__) if x is not None)
+    return False
 
 
 def load_web_config(path: str | Path = WEB_CONFIG_PATH) -> dict[str, Any]:
@@ -158,6 +185,19 @@ class WebRun:
     # ------------------------------------------------------------ graph plumbing
 
     async def _graph_run(self, payload: Any, on_event: OnEvent | None) -> RunResult:
+        """Run the graph; a provider error ends the run with status "error" and a plain message."""
+        try:
+            return await self._graph_run_raw(payload, on_event)
+        except Exception as e:  # the page shows a message instead of a stack trace
+            traceback.print_exc(file=sys.stderr)  # still in the app's log
+            self._flush(on_event)
+            inner: BaseException = e
+            while isinstance(getattr(inner, "exceptions", None), (list, tuple)) and inner.exceptions:
+                inner = inner.exceptions[0]  # the real error inside the MCP client's exception group
+            message = RATE_LIMIT_MESSAGE if is_rate_limit(e) else f"the agent hit an error: {str(inner)[:200]}"
+            return RunResult(status="error", message=message)
+
+    async def _graph_run_raw(self, payload: Any, on_event: OnEvent | None) -> RunResult:
         from mcp import Client
         wfm = WfmData(self.data_dir, approvals=self.store)
         role = "read_only" if self.read_only else "agent"

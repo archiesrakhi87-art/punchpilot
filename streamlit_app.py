@@ -30,7 +30,7 @@ import streamlit as st
 from punchpilot.approvals import ApprovalStore
 from punchpilot.guardrails import load_guardrail_config
 from punchpilot.rules import REPO_ROOT
-from punchpilot.web_runs import RunResult, WebRun, live_run, load_recordings, load_web_config
+from punchpilot.web_runs import RATE_LIMIT_MESSAGE, RunResult, WebRun, live_run, load_recordings, load_web_config
 from punchpilot.web_text import describe_checks, empty_summary_note, recorded_queue_rows
 
 st.set_page_config(page_title="PunchPilot", page_icon=":material/schedule:", layout="wide")
@@ -122,6 +122,8 @@ def show_result(result: dict) -> None:
     status = result.get("status")
     if status == "blocked":
         st.warning(f"Blocked before any model saw it: {result.get('answer') or result.get('message')}")
+    elif status == "error" and result.get("message") == RATE_LIMIT_MESSAGE:
+        st.warning(RATE_LIMIT_MESSAGE, icon=":material/hourglass_top:")
     elif status == "error":
         st.error(f"The agent could not finish: {result.get('message', '')[:200]}")
     elif status == "refused":
@@ -188,7 +190,13 @@ def run_now(coro_factory) -> RunResult:
         if rec.get("type") in ("step", "tool"):
             box.markdown(step_line(rec))
 
-    result = asyncio.run(coro_factory(on_event))
+    try:
+        result = asyncio.run(coro_factory(on_event))
+    except Exception as e:  # WebRun already turns provider errors into a result; this is a backstop
+        print(f"live run failed: {e!r}", file=sys.stderr)
+        box.update(label="Run error", state="error")
+        st.error("The agent could not finish. Please try again in a minute.")
+        return RunResult(status="error", message=str(e)[:200])
     box.update(label=f"Run {result.status}", state="error" if result.status == "error" else "complete")
     return result
 
