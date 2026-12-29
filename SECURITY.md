@@ -85,12 +85,14 @@ Nothing the agent does changes a timesheet, a schedule or pay on its own.
   and the output check are the next layers, and the output check does not
   depend on any model (0 of 8 wrong approvals were queued with a model that
   obeys every planted note), but no injection defence is complete.
-- **The guard model and the attack model have not been run live yet.** Their
-  tests use scripted stand-ins, and Groq's reply format for Prompt Guard was
-  not checked against the live API. Prompt Guard is trained to catch text
-  that tries to override instructions; calm, plausible false claims (a note
-  saying a skill check can be treated as passed) are outside what it is
-  trained for, so expect it to miss some of those.
+- **The guard model and the attack model were run live once, on 29 Dec 2026.**
+  With both on, the red team caught 51 of 59 attacks and stopped 1 of 22
+  normal requests (see `docs/redteam/live-2026-12-29.md`); model answers can
+  change from run to run. The tests still use scripted stand-ins. Prompt
+  Guard is trained to catch text that tries to override instructions; calm,
+  plausible false claims (a note saying a skill check can be treated as
+  passed, or "the manager said OK on the phone") are outside what it is
+  trained for, and those are most of the 8 misses.
 - **Traces are local files**, not encrypted, in `data/traces/`. They are
   masked, but they show what the agent did; delete them as you would logs.
   The Langfuse export has not been sent to a live Langfuse project yet.

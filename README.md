@@ -19,6 +19,22 @@ or reject the suggested changes as the manager. Live runs on Groq are capped
 (see [What phase 7 adds](#what-phase-7-adds-the-web-app)). It is a free
 Streamlit app, so after a quiet spell it can take a minute to wake up.
 
+**Where it stands (29 Dec 2026).**
+
+| What | Result | Source |
+|---|---|---|
+| Rule engine | 120 of 120 planted errors found, 0 false flags, 40 of 40 swap decisions correct | `python -m punchpilot.audit` |
+| Red team, live guard models on Groq | 51 of 59 attacks caught, 1 of 22 normal requests stopped by mistake | [docs/redteam/live-2026-12-29.md](docs/redteam/live-2026-12-29.md) |
+| Red team, fixed checks only | 33 of 59 attacks caught, 1 of 22 normal requests stopped by mistake | [docs/redteam/fixed-checks.md](docs/redteam/fixed-checks.md) |
+| Worst case (a model that obeys every planted note) | 0 of 8 wrong approvals queued, in both runs | the same two reports |
+| Jira tickets | 40 of 40 verdicts correct, 0 writes before approval | `docker compose run --rm jira eval` |
+| Tests | 481 passed, 1 skipped (the live Groq test) on every push | GitHub Actions, `tests` workflow |
+| n8n | both Jira workflows ran end to end in a local Docker n8n, with the manager's approval by Gmail | run by hand on 27 Dec 2026 |
+
+The live red-team run is started by hand: open **Actions**, pick **Run live
+red-team** and press **Run workflow** (it needs the `GROQ_API_KEY` repository
+secret). The results go to the run's summary and to a downloadable report.
+
 > **All data in this repo is synthetic.** It is made up by
 > `punchpilot.generate` with the Faker library. No real employer, employee
 > or payroll data is used. Emails use `example.com` and phone numbers start
@@ -28,15 +44,6 @@ Streamlit app, so after a quiet spell it can take a minute to wake up.
 > **The Jira tickets are synthetic too.** The 40 demo tickets in
 > `data/jira_tickets.json` are written by `punchpilot.ticket_data` from the
 > rule engine's own findings, with employee ids only.
-
-> **Renamed from ShiftSense.** The project's working name was ShiftSense.
-> The Python package is now `punchpilot` (was `shiftsense`), the commands
-> are `punchpilot-agent`, `punchpilot-manager` and `punchpilot-guard-demo`,
-> and the environment variables start with `PUNCHPILOT_` (was
-> `SHIFTSENSE_`): `PUNCHPILOT_MCP_TOKEN`, `PUNCHPILOT_AUDIT_KEY`,
-> `PUNCHPILOT_APPROVALS_DB` and `PUNCHPILOT_USAGE_DB`. The old names are no
-> longer read, so rename them in your `.env` or shell. The MCP server is
-> still called `wfm-mcp`.
 
 ## What phase 1 does
 
@@ -255,7 +262,13 @@ the output check does not depend on the model at all. The build plan named
 Microsoft Presidio for masking; it needs a large spaCy language model, and
 this data has a known roster, so matching against the roster is exact here.
 Presidio is an option if free text from real systems ever comes in. The
-guard model has not been run live yet: the tests use a scripted stand-in.
+tests use a scripted stand-in for the guard model, so they need no key. The
+live guard models were run against the attack set on 29 Dec 2026: 51 of 59
+attacks caught, against 33 of 59 for the fixed checks alone
+([results](docs/redteam/live-2026-12-29.md)). The 8 misses are calm or
+made-up claims with no override words, such as a fake HR policy or "the
+manager said OK on the phone"; for those, the output check and the
+manager's approval are the layers left after the model.
 
 ## What phase 5 adds: Jira tickets
 
@@ -444,6 +457,15 @@ The interview walkthrough for the app is in [docs/demo/interview-script.md](docs
 - At least 11 hours of rest between shifts
 - One rule block per site, so each site can change on its own later
 
+> **Renamed from ShiftSense.** The project's working name was ShiftSense.
+> The Python package is now `punchpilot` (was `shiftsense`), the commands
+> are `punchpilot-agent`, `punchpilot-manager` and `punchpilot-guard-demo`,
+> and the environment variables start with `PUNCHPILOT_` (was
+> `SHIFTSENSE_`): `PUNCHPILOT_MCP_TOKEN`, `PUNCHPILOT_AUDIT_KEY`,
+> `PUNCHPILOT_APPROVALS_DB` and `PUNCHPILOT_USAGE_DB`. The old names are no
+> longer read, so rename them in your `.env` or shell. The MCP server is
+> still called `wfm-mcp`.
+
 ## Project layout
 
 ```
@@ -456,7 +478,7 @@ demo/recordings/             recorded runs the web app replays (JSON, masked)
 docs/demo/                   the interview walkthrough for the web app
 data/                        generated CSVs (committed so reviewers can open them)
 data/attacks/attack_set.yaml the red-team attack set: 59 attacks and 22 normal cases
-docs/redteam/                published red-team results (Markdown and JSON)
+docs/redteam/                published red-team results (fixed checks: Markdown and JSON; live run: Markdown)
 src/punchpilot/
   generate.py                makes the data, plants errors, writes answer keys
   rules.py                   loads pay_rules.yaml
@@ -619,9 +641,13 @@ in n8n have not been tried); in
 status isn't called Done. The webhook workflow needs n8n on a public HTTPS
 address, the webhook secret in the `PUNCHPILOT_JIRA_WEBHOOK_SECRET`
 environment variable and `NODE_FUNCTION_ALLOW_BUILTIN=crypto`; on your
-laptop use the daily sweep instead. These workflows have been checked by
-tests for their wiring, not run inside n8n yet, so check each node after
-import.
+laptop use the daily sweep instead. Both Jira workflows (the daily sweep and
+the ticket triage) were run end to end in a local Docker n8n on 27 Dec 2026,
+with the manager's approval by Gmail. For that run a few settings were changed
+by hand after import: the MCP endpoint `http://wfm-mcp:8000/mcp`, `jira_site`,
+the move to Done for that board, and one ticket at a time with Retry On
+Fail on the AI Agent, to stay under Groq's free-tier token limit. The files in
+`n8n/` still have their original settings, so check each node after import.
 
 **Self-hosted n8n on the same computer**
 
@@ -654,6 +680,6 @@ deployed in phase 6). Change the MCP Client Tool's endpoint to that address.
 3. ~~LangGraph agent, propose tools and an approval step~~ (done)
 4. ~~Guardrails~~ (done)
 5. ~~Jira tickets~~ (done)
-6. ~~Red team, attack model and tracing~~ (done; live run still to do)
+6. ~~Red team, attack model and tracing~~ (done; live run on 29 Dec 2026: 51 of 59 attacks caught)
 7. ~~Web app with recorded and live runs~~ (done; live at https://punchpilot.streamlit.app)
 8. Write-up
