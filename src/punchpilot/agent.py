@@ -207,7 +207,7 @@ def build_agent(model: BaseChatModel, toolbox: McpToolbox, store: ApprovalStore,
     g_ = guardrails
     budget = g_.max_tokens_per_request if g_ else None
     planner = model.bind_tools(list(read_tools.values()))
-    drafter = model.with_structured_output(AgentReport)
+    drafter = model.with_structured_output(AgentReport, method="function_calling")
     system = SystemMessage(SYSTEM_PROMPT.format(max_tool_calls=max_tool_calls))
 
     async def guard_input(state: AgentState) -> dict:
@@ -298,6 +298,11 @@ def build_agent(model: BaseChatModel, toolbox: McpToolbox, store: ApprovalStore,
             try:
                 report = await drafter.ainvoke(prompt)
             except (ValidationError, ValueError) as e:  # the parser raises these for bad JSON
+                problem = str(e)
+                continue
+            except Exception as e:  # a provider refusal such as Groq's tool_use_failed
+                if "tool_use_failed" not in str(e):
+                    raise
                 problem = str(e)
                 continue
             if report is None:
