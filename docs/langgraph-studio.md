@@ -17,20 +17,27 @@ All data is synthetic.
 
 ## What you need
 
-- **Python 3.11 or newer.** Check with `python --version`.
-- **A free LangSmith account and API key.** The Studio page itself is hosted by
-  LangChain at smith.langchain.com and connects to the server on your laptop.
-  LangChain's docs ask for a LangSmith API key, and you sign in on that page.
-  I found no fully offline version of the Studio page in the current docs.
+- **A free LangSmith account.** The Studio page is always LangChain's web page
+  at smith.langchain.com; you sign in there, and the free Developer plan is
+  enough. Whichever way you run it, Docker or pip, your computer only runs the
+  graph server, and the page in your browser connects to it. I found no fully
+  offline version of the Studio page in the current docs.
+- **A LangSmith API key, only for the Trace tab.** Without one, Studio still
+  draws the graph and runs it, and shows a "LangSmith API key missing" banner.
+  See [Turn on the Trace tab](#turn-on-the-trace-tab-optional).
 - **Your Groq key** in `.env`, as for the terminal run. Or no key at all, with
   the scripted model (see [Without a Groq key](#without-a-groq-key)).
+- **Docker Desktop** for the Docker way (the one to use on Windows), or
+  **Python 3.11 or newer** for the pip way.
 
-## Run it in Docker (easiest on Windows)
+## Run it in Docker (use this on Windows)
 
-The Studio server can run in Docker next to n8n, so nothing is installed in
-Windows and Windows Smart App Control can't block it. You need Docker Desktop
-running and the `.env` file in the project folder (with `GROQ_API_KEY`, or
-`PUNCHPILOT_STUDIO_MODEL=scripted` for no key).
+On Windows, Smart App Control can block the compiled files that the Studio
+server installs with pip (`core-server` and `jsonschema_rs`, error WinError
+4551). In Docker the server runs inside a Linux container, so nothing is
+installed in Windows and nothing can be blocked. It runs next to n8n in Docker
+Desktop. You need Docker Desktop running and the `.env` file in the project
+folder (with `GROQ_API_KEY`, or `PUNCHPILOT_STUDIO_MODEL=scripted` for no key).
 
 ```powershell
 cd C:\Users\archi\Documents\punchpilot
@@ -53,67 +60,83 @@ that is the server, not the Studio page.
 | To | Run |
 |---|---|
 | see what it is doing | `docker compose -f docker-compose.studio.yml logs -f` |
-| stop it | `docker compose -f docker-compose.studio.yml down` |
+| stop it, keeping the container | `docker compose -f docker-compose.studio.yml stop` |
+| start it again | `docker compose -f docker-compose.studio.yml start` |
+| remove the container | `docker compose -f docker-compose.studio.yml down` |
 | pick up new code after `git pull` | `docker compose -f docker-compose.studio.yml up -d --build` |
 | pick up a changed `.env` | `docker compose -f docker-compose.studio.yml up -d --force-recreate` |
 
-Its approval queue lives in the Docker volume `studio_state`, apart from the
-one on your laptop and the one wfm-mcp uses for n8n. The rest of this page
-(tool picks, the approval pause, the scripted model) works the same.
+`down` keeps the approval queue: it lives in the Docker volume `studio_state`,
+apart from the one on your laptop and the one wfm-mcp uses for n8n. Then go on
+with [Run an audit in Studio](#run-an-audit-in-studio).
 
-## Set it up without Docker (Windows PowerShell)
+## Run it with pip (second option)
 
-1. Update the project and install the Studio extra:
+This runs the server straight in Windows. If Smart App Control blocks it
+(WinError 4551), use Docker instead.
+
+1. Update the project and install the Studio extra. Use `python -m pip`, not
+   `pip`: if pip installs into your main Python rather than `.venv`, its
+   Scripts folder isn't on your PATH, so commands such as `langgraph` aren't
+   found, but `python -m` always works.
 
    ```powershell
    cd C:\Users\archi\Documents\punchpilot
-   .venv\Scripts\Activate.ps1
    git pull
-   pip install -e ".[dev,studio]"
+   python -m pip install -e ".[dev,studio]"
    ```
+
+   If you use `.venv`, activate it first with `.venv\Scripts\Activate.ps1`. If
+   PowerShell refuses that script (execution policy), skip it; the commands
+   on this page still work with `python -m`.
 
    A local change you have in another file (such as `docker-compose.yml`)
    stays as it is. If `git pull` ever refuses because of one, run
    `git stash`, then `git pull`, then `git stash pop`.
 
-2. Make a LangSmith API key: sign up at smith.langchain.com, then open
-   **Settings > API Keys** and create a key.
-
-3. Add these lines to the `.env` file in the project folder (git ignores it):
-
-   ```
-   LANGSMITH_API_KEY=your-langsmith-key
-   LANGSMITH_TRACING=false
-   ```
-
-   `LANGSMITH_TRACING=false` keeps your runs on your laptop instead of sending
-   traces to LangSmith.
-
-## Run it
-
-1. Start the local server from the project folder:
+2. Start the local server from the project folder:
 
    ```powershell
    $env:LANGGRAPH_CLI_NO_ANALYTICS = "1"   # optional: no usage statistics from the CLI
    python -m langgraph_cli dev
    ```
 
-   `python -m langgraph_cli dev` is the same as `langgraph dev`, and it works
-   even when the `langgraph` command isn't on your PATH.
+   `python -m langgraph_cli dev` is the same as `langgraph dev`.
 
    It reads `langgraph.json` and prints three addresses. The Studio one looks
    like `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`,
    and your browser opens it. Sign in to LangSmith there if it asks.
 
-2. In Studio, pick the **punchpilot** graph. The left side shows the diagram.
+3. To stop it, press `Ctrl+C` in the PowerShell window.
 
-3. In the **request** box type:
+## Run an audit in Studio
+
+1. In Studio, pick the **punchpilot** graph. The left side shows the diagram.
+
+2. In the **request** box type:
 
    ```
    Audit site L1 for the week of 2026-11-02
    ```
 
    and press **Submit**. Each step lights up on the diagram while it runs.
+
+## Turn on the Trace tab (optional)
+
+The Trace tab shows each run in LangSmith. It sends your runs to LangSmith
+(synthetic data only). Make a key at smith.langchain.com under
+**Settings > API Keys**, then add these lines to `.env` (git ignores it):
+
+```
+LANGSMITH_API_KEY=your-langsmith-key
+LANGSMITH_TRACING=true
+```
+
+Write each value with no quotes and no comment after it on the same line.
+Then restart the server: in Docker,
+`docker compose -f docker-compose.studio.yml up -d --force-recreate`; with pip,
+`Ctrl+C` and start it again. `LANGSMITH_TRACING=false`, or leaving the lines
+out, keeps runs on your computer.
 
 ## See how it picks its tools
 
@@ -146,8 +169,9 @@ pending. M001 may approve at all three sites; M002, M003 and M004 only at their
 own (see `config/guardrails.yaml`). The run then goes to **finish** with the
 summary.
 
-The changes go to the same approval queue as the terminal run
-(`data/approvals.db`), so `punchpilot-manager list` shows them too.
+With the pip way, the changes go to the same approval queue as the terminal
+run (`data/approvals.db`), so `punchpilot-manager list` shows them too. In
+Docker they go to the container's own queue in the `studio_state` volume.
 
 For each new request, start a **new thread** in Studio. A new request on an
 old thread also works: the intake step clears the earlier messages and
@@ -162,30 +186,31 @@ in `.env`:
 PUNCHPILOT_STUDIO_MODEL=scripted
 ```
 
-or for one session in PowerShell: `$env:PUNCHPILOT_STUDIO_MODEL = "scripted"`.
+or, for the pip way, for one session in PowerShell:
+`$env:PUNCHPILOT_STUDIO_MODEL = "scripted"`. In Docker, after changing `.env`,
+run `docker compose -f docker-compose.studio.yml up -d --force-recreate`.
 It uses no key and no Groq tokens. It always audits site L1 for the week of
 2 Nov and suggests the same two changes; the MCP server, rule engine,
 guardrails and approval pause are all real. Remove the line to go back to
 Groq.
 
-## Stop it
-
-Press `Ctrl+C` in the PowerShell window.
-
 ## If something goes wrong
 
 - **The Studio page can't reach the server:** some browsers (Safari, Brave with
   shields up) block pages from talking to `127.0.0.1`. Try Chrome or Edge, or
-  run `langgraph dev --tunnel` and connect Studio to the tunnel address it prints.
+  run `python -m langgraph_cli dev --tunnel` and connect Studio to the tunnel address it prints.
 - **"An Application Control policy has blocked this file" (WinError 4551):**
-  Windows blocked a program that newer Studio servers start (core-server).
-  The `studio` extra installs langgraph-api 0.18, which runs without it. If you
-  installed a newer one before, run `pip install -e ".[dev,studio]"` again.
+  Windows Smart App Control blocked a compiled file from the pip install,
+  such as `core-server.exe` (in newer Studio servers) or `jsonschema_rs`.
+  The `studio` extra pins langgraph-api 0.18, which needs no `core-server`,
+  but `jsonschema_rs` can still be blocked. Use
+  [the Docker way](#run-it-in-docker-use-this-on-windows), where Windows has
+  nothing to block.
 - **"langgraph is not recognized":** the command isn't on your PATH, for
   example because pip installed into your main Python and not into `.venv`.
   Run `python -m langgraph_cli dev` instead; it does the same.
 - **"Blocking call to ...":** the dev server stops code that waits on files or
-  the network inside its event loop. `langgraph dev --allow-blocking` runs anyway.
+  the network inside its event loop. `python -m langgraph_cli dev --allow-blocking` runs anyway (pip way only).
 - **"GROQ_API_KEY is not set":** add the key to `.env`, or use the scripted model.
 - **A Groq rate-limit error:** each live run makes several Groq calls (the guard
   models and the main model), like a terminal run. Wait a minute and try again.

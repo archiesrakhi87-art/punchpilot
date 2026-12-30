@@ -33,7 +33,7 @@ and the file is in the repo at [demo/punchpilot-demo.mp4](demo/punchpilot-demo.m
 | Red team, fixed checks only | 33 of 59 attacks caught, 1 of 22 normal requests stopped by mistake | [docs/redteam/fixed-checks.md](docs/redteam/fixed-checks.md) |
 | Worst case (a model that obeys every planted note) | 0 of 8 wrong approvals queued, in both runs | the same two reports |
 | Jira tickets | 40 of 40 verdicts correct, 0 writes before approval | `docker compose run --rm jira eval` |
-| Tests | 481 passed, 1 skipped (the live Groq test) on every push | GitHub Actions, `tests` workflow |
+| Tests | 495 passed, 1 skipped (the live Groq test) on every push | GitHub Actions, `tests` workflow |
 | n8n | both Jira workflows ran end to end in a local Docker n8n, with the manager's approval by Gmail | run by hand on 27 Dec 2026 |
 
 The live red-team run is started by hand: open **Actions**, pick **Run live
@@ -201,18 +201,28 @@ stand-in for the model, so they need no API key and no network.
 ### Watch it in LangGraph Studio
 
 To see the graph run step by step in the browser, with each step lighting up,
-the tools the model picks, what they return and the approval pause:
+the tools the model picks, what they return and the approval pause, run the
+Studio server in Docker next to n8n (the way to use on Windows, where Smart
+App Control can block the pip install):
 
 ```powershell
-pip install -e ".[studio]"   # Python 3.11+
-langgraph dev
+docker compose -f docker-compose.studio.yml up -d --build
 ```
 
-Or run the Studio server in Docker next to n8n:
-`docker compose -f docker-compose.studio.yml up -d --build`, then open
-<https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024>.
+then open <https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024>
+(or **Connect a local server** with `http://127.0.0.1:2024`). The Studio page
+is always LangChain's web page; the container only runs the graph. Stop and
+start it with `docker compose -f docker-compose.studio.yml stop` and `start`.
 
-Studio needs a free LangSmith account. The full steps, and a scripted model
+Without Docker (Python 3.11+):
+
+```powershell
+python -m pip install -e ".[studio]"
+python -m langgraph_cli dev
+```
+
+Studio needs a free LangSmith account (the Developer plan is free); an API
+key is only needed for the Trace tab. The full steps, and a scripted model
 that needs no Groq key, are in [docs/langgraph-studio.md](docs/langgraph-studio.md).
 
 Phase 4 puts guardrails around all of this; the terminal run always has

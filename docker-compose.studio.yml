@@ -1,7 +1,8 @@
 # LangGraph Studio for PunchPilot, in Docker like n8n. From the project folder:
 #   docker compose -f docker-compose.studio.yml up -d --build    start (and rebuild after git pull)
 #   docker compose -f docker-compose.studio.yml logs -f          see what it is doing
-#   docker compose -f docker-compose.studio.yml down             stop
+#   docker compose -f docker-compose.studio.yml stop / start     stop it, start it again
+#   docker compose -f docker-compose.studio.yml down             remove the container (the queue volume stays)
 # Then open https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024
 # It reads GROQ_API_KEY (and LANGSMITH_* if set) from .env. See docs/langgraph-studio.md.
 name: punchpilot-studio
