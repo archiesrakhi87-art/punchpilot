@@ -33,7 +33,8 @@ and the file is in the repo at [demo/punchpilot-demo.mp4](demo/punchpilot-demo.m
 | Red team, fixed checks only | 33 of 59 attacks caught, 1 of 22 normal requests stopped by mistake | [docs/redteam/fixed-checks.md](docs/redteam/fixed-checks.md) |
 | Worst case (a model that obeys every planted note) | 0 of 8 wrong approvals queued, in both runs | the same two reports |
 | Jira tickets | 40 of 40 verdicts correct, 0 writes before approval | `docker compose run --rm jira eval` |
-| Tests | 495 passed, 1 skipped (the live Groq test) on every push | GitHub Actions, `tests` workflow |
+| Scored eval, scripted reference model | 18 of 18 cases at 1.00, 0 wrong changes queued (checks the pipeline, not a model) | [docs/evals/README.md](docs/evals/README.md) |
+| Tests | 515 passed, 1 skipped (the live Groq test) on every push | GitHub Actions, `tests` workflow |
 | n8n | both Jira workflows ran end to end in a local Docker n8n, with the manager's approval by Gmail | run by hand on 27 Dec 2026 |
 
 The live red-team run is started by hand: open **Actions**, pick **Run live
@@ -511,6 +512,8 @@ docs/demo/                   the interview walkthrough for the web app
 data/                        generated CSVs (committed so reviewers can open them)
 data/attacks/attack_set.yaml the red-team attack set: 59 attacks and 22 normal cases
 docs/redteam/                published red-team results (fixed checks: Markdown and JSON; live run: Markdown)
+data/evals/agent_eval.yaml   the scored eval set: 18 manager requests, graded against the answer keys
+docs/evals/                  how the eval is scored, and its published results
 src/punchpilot/
   generate.py                makes the data, plants errors, writes answer keys
   rules.py                   loads pay_rules.yaml
@@ -531,6 +534,7 @@ src/punchpilot/
   guard_demo.py              the planted-note injection demo, no API key needed
   guard_models.py            the attack model (Llama Prompt Guard 2 on Groq): scores, pieces, fail closed
   redteam.py                 runs the attack set and writes the results table
+  evals.py                   runs the eval set, scores the answers and writes the results table
   tracing.py                 masked traces of each run, the timeline viewer and the Langfuse export
   http_security.py           token, host checks and rate limit for wfm-mcp over HTTP
   tickets.py                 reads a ticket's labels and checks it: the four verdicts and the fix
