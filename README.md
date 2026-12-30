@@ -19,10 +19,10 @@ or reject the suggested changes as the manager. Live runs on Groq are capped
 (see [What phase 7 adds](#what-phase-7-adds-the-web-app)). It is a free
 Streamlit app, so after a quiet spell it can take a minute to wake up.
 
-**Watch the 80-second demo:** a live run on Groq, the manager's approval, the audit
+**Watch the 80-second demo (with captions):** a live run on Groq, the manager's approval, the audit
 log and the red-team results, narrated by me. It plays on the
 [case study page](https://archna-kumari-portfolio.vercel.app/punchpilot.html#demo),
-and the file is in the repo at [demo/punchpilot-demo.mp4](demo/punchpilot-demo.mp4) (MP4, 3.4 MB).
+and the file is in the repo at [demo/punchpilot-demo.mp4](demo/punchpilot-demo.mp4) (MP4, 3.8 MB).
 
 **Where it stands (29 Dec 2026).**
 
