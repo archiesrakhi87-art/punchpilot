@@ -56,6 +56,7 @@ async def test_draw_needs_no_key_and_shows_every_step():
         nodes = set(graph.get_graph().nodes)
         assert graph.checkpointer is None  # Studio brings its own
         assert set(graph.get_input_jsonschema()["properties"]) == {"request"}
+        assert "answer" in graph.get_output_jsonschema()["properties"]  # Studio builds both on every Python
     assert {"intake", "guard_input", "plan", "tools", "draft", "guard_output", "budget_stop",
             "propose", "approval", "finish"} <= nodes
 

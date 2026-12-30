@@ -51,7 +51,9 @@ import time
 import uuid
 import datetime as dt
 from pathlib import Path
-from typing import Annotated, Any, Literal, TypedDict
+from typing import Annotated, Any, Literal
+
+from typing_extensions import TypedDict  # pydantic needs this one on Python 3.11 to build Studio's schemas
 
 import yaml
 from langchain_core.language_models import BaseChatModel
