@@ -198,6 +198,19 @@ stand-in for the model, so they need no API key and no network.
 `tests/test_agent_groq.py` runs one live audit on Groq and is skipped unless
 `GROQ_API_KEY` is set.
 
+### Watch it in LangGraph Studio
+
+To see the graph run step by step in the browser, with each step lighting up,
+the tools the model picks, what they return and the approval pause:
+
+```powershell
+pip install -e ".[studio]"   # Python 3.11+
+langgraph dev
+```
+
+Studio needs a free LangSmith account. The full steps, and a scripted model
+that needs no Groq key, are in [docs/langgraph-studio.md](docs/langgraph-studio.md).
+
 Phase 4 puts guardrails around all of this; the terminal run always has
 them on.
 
@@ -513,6 +526,9 @@ src/punchpilot/
   ticket_agent.py            the ticket graph, its approval pause and write-back; eval, sweep, apply, seed
   web_runs.py                the web app's runs: start, pause, resume, recordings, the live-run cap
   sample_recordings.py       makes the sample recordings with a scripted model (no key needed)
+  studio.py                  the graph factory LangGraph Studio opens (langgraph dev)
+langgraph.json               tells langgraph dev where the graph is (punchpilot.studio:make_graph)
+docs/langgraph-studio.md     how to watch the agent in LangGraph Studio on Windows
 streamlit_app.py             the web app (phase 7)
 Dockerfile                   one image for the server, the agent and the command lines
 docker-compose.yml           wfm-mcp and n8n together, plus run-once agent and jira services

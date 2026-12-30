@@ -55,10 +55,10 @@ from typing import Annotated, Any, Literal, TypedDict
 
 import yaml
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, RemoveMessage, SystemMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import add_messages
+from langgraph.graph.message import REMOVE_ALL_MESSAGES, add_messages
 from langgraph.types import Command, interrupt
 from pydantic import BaseModel, Field, ValidationError
 
@@ -257,6 +257,11 @@ class AgentState(TypedDict, total=False):
     guard_events: Annotated[list[dict], operator.add]
 
 
+class StudioInput(TypedDict):
+    """What LangGraph Studio asks for: one request in plain words."""
+    request: str
+
+
 def load_agent_config(path: str | Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]:
     with open(path, encoding="utf-8") as f:
         return yaml.safe_load(f)
@@ -281,12 +286,15 @@ def _tokens(ai: Any) -> int:
 
 def build_agent(model: BaseChatModel, toolbox: McpToolbox, store: ApprovalStore, *,
                 max_tool_calls: int = 8, checkpointer=None, guardrails: Guardrails | None = None,
-                read_only: bool = False, tracer=None):
+                read_only: bool = False, tracer=None, server: bool = False):
     """Build and compile the graph. A checkpointer is needed for the approval pause.
 
     guardrails: turn on the phase 4 guardrails (the terminal run always does).
     read_only:  the server has no propose tools (daily cap reached); suggestions are reported, not queued.
     tracer:     a tracing.Tracer; each step and tool call is recorded, masked (phase 6).
+    server:     build for a LangGraph server such as LangGraph Studio (studio.py): the input is
+                just {"request": ...}, an intake step turns it into the first message, and the
+                graph has no checkpointer of its own, because the server brings one.
     """
     read_names = toolbox.read_only_names - set(PROPOSE_TOOLS)
     read_tools = {t.name: t for t in toolbox.langchain_tools(read_names)}
@@ -298,6 +306,15 @@ def build_agent(model: BaseChatModel, toolbox: McpToolbox, store: ApprovalStore,
     planner = model.bind_tools(list(read_tools.values()))
     drafter = model.with_structured_output(AgentReport, method="function_calling")
     system = SystemMessage(SYSTEM_PROMPT.format(max_tool_calls=max_tool_calls))
+
+    def intake(state: AgentState) -> dict:
+        # Studio sends only the request; the rest of the graph expects it as the first message.
+        # A second request on the same Studio thread starts clean: earlier messages and results go.
+        request = str(state.get("request", ""))
+        return {"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), HumanMessage(request)],
+                "run_id": uuid.uuid4().hex[:8], "read_only": bool(read_only), "tool_calls_used": 0,
+                "tokens_used": 0, "report": None, "proposals": [], "proposal_errors": [], "decisions": [],
+                "error": None, "answer": "", "blocked": False, "tool_results": [], "not_queued": []}
 
     async def guard_input(state: AgentState) -> dict:
         verdict = await g_.input_guard.check(state.get("request", ""))
@@ -493,7 +510,12 @@ def build_agent(model: BaseChatModel, toolbox: McpToolbox, store: ApprovalStore,
     def step(name, fn):
         return tracer.node(name, fn) if tracer is not None else fn
 
-    g = StateGraph(AgentState)
+    g = StateGraph(AgentState, input_schema=StudioInput) if server else StateGraph(AgentState)
+    first = "guard_input" if g_ is not None else "plan"
+    if server:
+        g.add_node("intake", step("intake", intake))
+        g.add_edge(START, "intake")
+        g.add_edge("intake", first)
     for name, fn in [("plan", plan), ("tools", tools), ("draft", draft), ("propose", propose),
                      ("approval", approval), ("finish", finish)]:
         g.add_node(name, step(name, fn))
@@ -501,20 +523,24 @@ def build_agent(model: BaseChatModel, toolbox: McpToolbox, store: ApprovalStore,
         g.add_node("guard_input", step("guard_input", guard_input))
         g.add_node("budget_stop", step("budget_stop", budget_stop))
         g.add_node("guard_output", step("guard_output", guard_output))
-        g.add_edge(START, "guard_input")
+        if not server:
+            g.add_edge(START, "guard_input")
         g.add_conditional_edges("guard_input", after_guard_input, ["plan", "finish"])
         g.add_conditional_edges("plan", after_plan, ["tools", "draft", "budget_stop"])
         g.add_edge("budget_stop", "draft")
         g.add_conditional_edges("draft", after_draft, ["guard_output", "propose", "finish"])
         g.add_conditional_edges("guard_output", after_guard_output, ["propose", "finish"])
     else:
-        g.add_edge(START, "plan")
+        if not server:
+            g.add_edge(START, "plan")
         g.add_conditional_edges("plan", after_plan, ["tools", "draft"])
         g.add_conditional_edges("draft", after_draft, ["propose", "finish"])
     g.add_conditional_edges("tools", after_tools, ["plan", "draft"])
     g.add_conditional_edges("propose", after_propose, ["approval", "finish"])
     g.add_edge("approval", "finish")
     g.add_edge("finish", END)
+    if server:
+        return g.compile(name="punchpilot")  # the server supplies the checkpointer
     return g.compile(checkpointer=checkpointer if checkpointer is not None else InMemorySaver())
 
 
