@@ -25,6 +25,7 @@ punchpilot-manager = "punchpilot.manager:main"
 punchpilot-guard-demo = "punchpilot.guard_demo:main"
 punchpilot-jira = "punchpilot.ticket_agent:main"
 punchpilot-redteam = "punchpilot.redteam:main"
+punchpilot-eval = "punchpilot.evals:main"
 punchpilot-trace = "punchpilot.tracing:main"
 punchpilot-sample-recordings = "punchpilot.sample_recordings:main"
 

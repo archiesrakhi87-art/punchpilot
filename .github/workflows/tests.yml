@@ -26,6 +26,31 @@ jobs:
       - name: Run tests
         run: pytest -v
 
+  eval:
+    # Scores the agent's answers on the eval set (data/evals/agent_eval.yaml) with the scripted
+    # reference model: no key, no network. Fails if the score drops under 0.95 or any wrong change
+    # is queued. The live-model run is the manual "Run live eval" workflow.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Run the scored eval (scripted model)
+        run: python -m punchpilot.evals | tee eval-output.txt
+      - name: Add the scores to the run summary
+        if: always()
+        run: |
+          if ls reports/evals/*.md >/dev/null 2>&1; then
+            cat "$(ls -t reports/evals/*.md | head -1)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            { echo '```'; tail -n 40 eval-output.txt 2>/dev/null || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   dependency-audit:
     # Checks every installed package against known security advisories (PyPI and OSV).
     runs-on: ubuntu-latest
