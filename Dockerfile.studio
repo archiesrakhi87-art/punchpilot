@@ -1,0 +1,33 @@
+# PunchPilot in LangGraph Studio, running in Docker like n8n.
+#   docker compose -f docker-compose.studio.yml up -d --build
+# Then open https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024
+# See docs/langgraph-studio.md. Windows can't block what runs in here.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PUNCHPILOT_APPROVALS_DB=/state/approvals.db \
+    PUNCHPILOT_USAGE_DB=/state/usage.db \
+    LANGGRAPH_CLI_NO_ANALYTICS=1
+
+WORKDIR /app
+
+# Install first so code changes rebuild fast. Editable: the code finds config/ and data/ next to src/.
+COPY pyproject.toml README.md langgraph.json ./
+COPY src ./src
+RUN pip install -e ".[studio]"
+
+COPY config ./config
+COPY data ./data
+
+# A normal user, never root. /state keeps the approval queue between restarts;
+# the server writes its own files under /app/.langgraph_api.
+RUN useradd --create-home --uid 10001 punch \
+ && mkdir -p /state /app/.langgraph_api && chown -R punch:punch /state /app
+USER punch
+VOLUME ["/state"]
+
+EXPOSE 2024
+
+CMD ["python", "-m", "langgraph_cli", "dev", "--host", "0.0.0.0", "--port", "2024", "--no-browser", "--no-reload"]

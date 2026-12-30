@@ -208,6 +208,10 @@ pip install -e ".[studio]"   # Python 3.11+
 langgraph dev
 ```
 
+Or run the Studio server in Docker next to n8n:
+`docker compose -f docker-compose.studio.yml up -d --build`, then open
+<https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024>.
+
 Studio needs a free LangSmith account. The full steps, and a scripted model
 that needs no Groq key, are in [docs/langgraph-studio.md](docs/langgraph-studio.md).
 
@@ -532,6 +536,8 @@ docs/langgraph-studio.md     how to watch the agent in LangGraph Studio on Windo
 streamlit_app.py             the web app (phase 7)
 Dockerfile                   one image for the server, the agent and the command lines
 docker-compose.yml           wfm-mcp and n8n together, plus run-once agent and jira services
+Dockerfile.studio            the LangGraph Studio server image
+docker-compose.studio.yml    runs the Studio server in Docker on 127.0.0.1:2024
 SECURITY.md                  what is protected, how, and what is not yet
 .env.example                 the secrets the project reads (copy to .env, which git ignores)
 n8n/                         four importable n8n workflows that call wfm-mcp (two for Jira)

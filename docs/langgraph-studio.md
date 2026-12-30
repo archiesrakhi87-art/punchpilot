@@ -25,7 +25,43 @@ All data is synthetic.
 - **Your Groq key** in `.env`, as for the terminal run. Or no key at all, with
   the scripted model (see [Without a Groq key](#without-a-groq-key)).
 
-## Set it up (Windows PowerShell)
+## Run it in Docker (easiest on Windows)
+
+The Studio server can run in Docker next to n8n, so nothing is installed in
+Windows and Windows Smart App Control can't block it. You need Docker Desktop
+running and the `.env` file in the project folder (with `GROQ_API_KEY`, or
+`PUNCHPILOT_STUDIO_MODEL=scripted` for no key).
+
+```powershell
+cd C:\Users\archi\Documents\punchpilot
+git pull
+docker compose -f docker-compose.studio.yml up -d --build
+```
+
+The first build takes a few minutes. After that the container stays in Docker
+Desktop as **punchpilot-studio** and starts again with Docker, like n8n. Then
+open Studio in your browser:
+
+```
+https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024
+```
+
+or click **Connect a local server** in Studio and enter `http://127.0.0.1:2024`.
+The address `http://127.0.0.1:2024` on its own only answers `{"ok":true}`;
+that is the server, not the Studio page.
+
+| To | Run |
+|---|---|
+| see what it is doing | `docker compose -f docker-compose.studio.yml logs -f` |
+| stop it | `docker compose -f docker-compose.studio.yml down` |
+| pick up new code after `git pull` | `docker compose -f docker-compose.studio.yml up -d --build` |
+| pick up a changed `.env` | `docker compose -f docker-compose.studio.yml up -d --force-recreate` |
+
+Its approval queue lives in the Docker volume `studio_state`, apart from the
+one on your laptop and the one wfm-mcp uses for n8n. The rest of this page
+(tool picks, the approval pause, the scripted model) works the same.
+
+## Set it up without Docker (Windows PowerShell)
 
 1. Update the project and install the Studio extra:
 

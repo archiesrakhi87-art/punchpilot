@@ -65,3 +65,16 @@ jobs:
           echo "without token: $NOAUTH, with token: $AUTH"
           docker logs wfm
           test "$NOAUTH" = "401" && test "$AUTH" = "200"
+      - name: Build the Studio image
+        run: docker build -f Dockerfile.studio -t punchpilot-studio:ci .
+      - name: Studio server runs the graph to the approval pause (scripted model, no keys)
+        run: |
+          docker run -d --name studio -p 127.0.0.1:2024:2024 -e PUNCHPILOT_STUDIO_MODEL=scripted \
+            -e LANGSMITH_TRACING=false punchpilot-studio:ci
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:2024/ok && break; sleep 2; done
+          TID=$(curl -sf http://127.0.0.1:2024/threads -H 'content-type: application/json' -d '{}' \
+            | python3 -c "import sys, json; print(json.load(sys.stdin)['thread_id'])")
+          OUT=$(curl -sf http://127.0.0.1:2024/threads/$TID/runs/wait -H 'content-type: application/json' \
+            -d '{"assistant_id": "punchpilot", "input": {"request": "Audit site L1 for the week of 2026-11-02"}}')
+          docker logs studio | tail -20
+          echo "$OUT" | python3 -c "import sys, json; assert json.load(sys.stdin).get('__interrupt__'), 'no approval pause'"
