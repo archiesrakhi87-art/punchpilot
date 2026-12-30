@@ -26,6 +26,7 @@ no key and no Groq tokens, a fixed audit of site L1 that suggests two
 changes, and everything else real (MCP server, rule engine, guards, pause).
 All data is synthetic.
 """
+import asyncio
 import contextlib
 import functools
 import os
@@ -101,7 +102,8 @@ def shared_data(approvals_path: str) -> tuple[ApprovalStore, WfmData]:
 async def make_graph(runtime: ServerRuntime) -> AsyncIterator[Any]:
     """The graph factory that langgraph.json names. Studio calls it for each run and each read."""
     from mcp import Client
-    parts = make_parts(for_run=runtime.execution_runtime is not None)
+    # Reading .env, the config files and the CSVs is blocking file work: do it off the server's event loop.
+    parts = await asyncio.to_thread(make_parts, runtime.execution_runtime is not None)
     store, guardrails = parts["store"], parts["guardrails"]
     server = build_server(parts["wfm"], role="agent", locations=guardrails.roles.agent_sites)
     async with Client(server) as client:

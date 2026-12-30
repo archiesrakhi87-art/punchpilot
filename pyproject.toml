@@ -32,7 +32,10 @@ punchpilot-sample-recordings = "punchpilot.sample_recordings:main"
 dev = ["pytest>=7", "langfuse>=3", "streamlit>=1.50"]  # langfuse for the trace export test, streamlit for the web app tests
 trace = ["langfuse>=3"]             # optional: send saved traces to Langfuse
 web = ["streamlit>=1.50"]           # the web app (phase 7): streamlit run streamlit_app.py
-studio = ["langgraph-cli[inmem]>=0.5,<1"]  # LangGraph Studio: langgraph dev (needs Python 3.11+), see docs/langgraph-studio.md
+# LangGraph Studio: langgraph dev (needs Python 3.11+), see docs/langgraph-studio.md.
+# langgraph-api 0.19 and later start a separate core-server program, which Windows
+# Application Control (Smart App Control) can block, so this stays on 0.18.
+studio = ["langgraph-cli[inmem]>=0.4,<0.5.1", "langgraph-api>=0.18,<0.19"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

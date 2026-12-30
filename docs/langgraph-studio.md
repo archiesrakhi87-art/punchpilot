@@ -59,8 +59,11 @@ All data is synthetic.
 
    ```powershell
    $env:LANGGRAPH_CLI_NO_ANALYTICS = "1"   # optional: no usage statistics from the CLI
-   langgraph dev
+   python -m langgraph_cli dev
    ```
+
+   `python -m langgraph_cli dev` is the same as `langgraph dev`, and it works
+   even when the `langgraph` command isn't on your PATH.
 
    It reads `langgraph.json` and prints three addresses. The Studio one looks
    like `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`,
@@ -138,6 +141,15 @@ Press `Ctrl+C` in the PowerShell window.
 - **The Studio page can't reach the server:** some browsers (Safari, Brave with
   shields up) block pages from talking to `127.0.0.1`. Try Chrome or Edge, or
   run `langgraph dev --tunnel` and connect Studio to the tunnel address it prints.
+- **"An Application Control policy has blocked this file" (WinError 4551):**
+  Windows blocked a program that newer Studio servers start (core-server).
+  The `studio` extra installs langgraph-api 0.18, which runs without it. If you
+  installed a newer one before, run `pip install -e ".[dev,studio]"` again.
+- **"langgraph is not recognized":** the command isn't on your PATH, for
+  example because pip installed into your main Python and not into `.venv`.
+  Run `python -m langgraph_cli dev` instead; it does the same.
+- **"Blocking call to ...":** the dev server stops code that waits on files or
+  the network inside its event loop. `langgraph dev --allow-blocking` runs anyway.
 - **"GROQ_API_KEY is not set":** add the key to `.env`, or use the scripted model.
 - **A Groq rate-limit error:** each live run makes several Groq calls (the guard
   models and the main model), like a terminal run. Wait a minute and try again.
